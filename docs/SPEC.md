@@ -1,0 +1,157 @@
+# 📋 Especificación Funcional & UI/UX (SPEC.md) — FakeStore Labs
+
+## 1. Visión General del Proyecto
+
+Aplicación SPA de E-Commerce desarrollada en React 19, TypeScript y Vite, estructurada estrictamente bajo **Feature-Sliced Design (FSD)**. Simula una tienda real conectada a `https://fakestoreapi.com/products`, con panel flotante de **DevTools / Feature Flags**, **Experimentos A/B** y **Analytics en tiempo real**.
+
+---
+
+> El stack tecnológico, arquitectura FSD, CI y testing viven en `AGENTS.md` (raíz del repo) — no se duplican aquí.
+
+## 2. Especificación Detallada de UI/UX & Layouts
+
+### 🟢 Header (`widgets/Header`)
+
+- **Logotipo:** Texto "FakeStore Labs" con badge estilizado `DEV / LABS`.
+- **Buscador Global:** Input con debounce que filtra productos por título.
+- **Contador del Carrito:** Botón con icono de bolsa/carrito y badge con recuento dinámico. Abre `widgets/CartSheet`.
+- **Selector de Tema:** Botón Sol/Luna para alternar modo Claro/Oscuro (`.dark` en `<html>`).
+- **Acceso DevTools:** Botón con icono de terminal que abre/cierra `widgets/DevToolsPanel`.
+
+### 🟢 Controls Bar del Catálogo (`pages/CatalogPage`)
+
+Barra de herramientas superior del catálogo con:
+
+- **Selector de Categorías:** Filter Pills (`electronics`, `jewelery`, `men's clothing`, `women's clothing`, `Todas`).
+- **Ordenación:** Desplegable (`Precio: Menor a Mayor`, `Precio: Mayor a Menor`, `Mejor Valorados`).
+- **Paginación / Límite:** Dropdown de ítems por página (`10`, `20`, `Todos`).
+- **Toggle de Layout (Grid / List):** Dos botones juntos con iconos de `lucide-react` (`LayoutGrid` vs `List`).
+  - Cambia el estado global/local del layout a `'grid'` o `'list'`.
+
+### 🟢 Renderizado del Catálogo (`widgets/ProductGrid`)
+
+#### A. Modo Grid (`viewMode === 'grid'`)
+
+- Layout responsive (`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6`).
+- **Tarjeta Vertical (`ProductCardGrid`):**
+  - Card contenedora con borde sutil y hover elevation.
+  - Imagen en contenedor cuadrado de altura fija (`h-48 w-full object-contain p-4`).
+  - Tag de categoría en letra pequeña arriba.
+  - Título con `line-clamp-2` (máximo 2 líneas) y font-semibold.
+  - Rating de estrellas con nota numérica (`rating.rate`) y recuento (`rating.count`).
+  - Precio grande formateado en USD.
+  - Botón "Añadir al carrito" abajo del todo ocupando el 100% del ancho del card.
+
+#### B. Modo Lista (`viewMode === 'list'`)
+
+- Layout en columna única vertical (`flex flex-col gap-4`).
+- **Tarjeta Horizontal (`ProductCardList`):**
+  - Card horizontal en layout flex de 3 columnas (`flex flex-col sm:flex-row items-center gap-4 p-4`).
+  - **Columna 1 (Izquierda):** Imagen en contenedor de tamaño fijo (`w-32 h-32 object-contain flex-shrink-0`).
+  - **Columna 2 (Centro):** Título completo en negrita, badge de categoría, estrellas de valoración y extracto de la descripción (`line-clamp-3`).
+  - **Columna 3 (Derecha):** Precio destacado, disponibilidad y Botón "Añadir al carrito" con ancho adaptativo a la derecha.
+
+#### C. Estilos Dinámicos del Botón CTA (Experimento A/B)
+
+En ambos tipos de tarjetas, el botón "Añadir al carrito" aplica dinámicamente la variante de color dictada por la flag `cta_button_color`:
+
+- `'blue'`: `bg-blue-600 hover:bg-blue-700 text-white`
+- `'green'`: `bg-emerald-600 hover:bg-emerald-700 text-white`
+- `'violet'`: `bg-violet-600 hover:bg-violet-700 text-white`
+
+### 🟢 Carrito Slide-over (`widgets/CartSheet`)
+
+- Drawer lateral deslizante desde la derecha.
+- Lista con miniatura, título, precio unitario, selector `+` / `-` y papelera de reciclaje para eliminar.
+- Muestra el subtotal y total.
+- **Botón Checkout:**
+  - Si `express_checkout_flow === false`: Navega a `/checkout`.
+  - Si `express_checkout_flow === true`: Despliega un Modal Express de Pago en 1-Clic sobre el mismo carrito.
+
+### 🟢 Página de Pago Tradicional (`pages/CheckoutPage`)
+
+- Layout a 2 columnas (Formulario a la izquierda, Resumen de compra a la derecha).
+- Formulario Zod + `react-hook-form`:
+  - Datos de Envío: Nombre, Email, Dirección, Ciudad, CP.
+  - Datos de Pago: Tarjeta, Expiración, CVC.
+- Al confirmar la compra: Notificación festiva mediante **Sileo**, borrado del carrito en Zustand y emisión del evento `checkout_completed` en Analytics.
+
+### 🟢 Panel DevTools (`widgets/DevToolsPanel`)
+
+Siempre visible, también en build de producción — es una pieza central del portfolio, no una herramienta de debug a ocultar.
+
+Panel flotante animado con Framer Motion en la esquina inferior con 3 pestañas:
+
+1. **Feature Flags:** Switches para `shipping_banner_enabled` y `express_checkout_flow`.
+2. **Experimentos A/B:** Selector de color para `cta_button_color` (`blue` | `green` | `violet`).
+3. **Analytics Dashboard:** Feed en vivo de eventos con visualizador interactivo del payload JSON y botón de reseteo.
+
+---
+
+## 3. Schemas Zod & Inferencia Estricta de Tipos (`entities/`)
+
+Todos los tipos de datos TypeScript se **inferirán obligatoriamente desde Zod** mediante `z.infer`:
+
+> Sintaxis **Zod 4**. Ojo con los cambios respecto a Zod 3: `z.record()` ya no acepta un solo
+> argumento (`z.record(z.string(), z.unknown())`), y los formatos de string son funciones de nivel
+> superior (`z.url()`, `z.uuid()`) en lugar de métodos encadenados. La implementación viva de estos
+> schemas está en `src/entities/`.
+
+```typescript
+import { z } from 'zod';
+
+// 1. Producto Schema & Type
+export const ProductSchema = z.object({
+  id: z.number(),
+  title: z.string(),
+  price: z.number(),
+  description: z.string(),
+  category: z.string(),
+  image: z.url(),
+  rating: z.object({
+    rate: z.number(),
+    count: z.number(),
+  }),
+});
+export type Product = z.infer<typeof ProductSchema>;
+
+// 2. Cart Item Schema & Type
+export const CartItemSchema = z.object({
+  product: ProductSchema,
+  quantity: z.number().int().positive(),
+});
+export type CartItem = z.infer<typeof CartItemSchema>;
+
+// 3. Feature Flags Schema & Type
+export const CTAColorEnum = z.enum(['blue', 'green', 'violet']);
+export type CTAColorVariant = z.infer<typeof CTAColorEnum>;
+
+export const FeatureFlagsSchema = z.object({
+  flags: z.object({
+    shipping_banner_enabled: z.boolean(),
+    express_checkout_flow: z.boolean(),
+  }),
+  experiments: z.object({
+    cta_button_color: CTAColorEnum,
+  }),
+});
+export type FeatureFlags = z.infer<typeof FeatureFlagsSchema>;
+
+// 4. Analytics Event Schema & Type
+export const AnalyticsEventTypeEnum = z.enum([
+  'page_view',
+  'product_clicked',
+  'add_to_cart',
+  'remove_from_cart',
+  'checkout_completed'
+]);
+
+export const AnalyticsEventSchema = z.object({
+  id: z.uuid(),
+  type: AnalyticsEventTypeEnum,
+  timestamp: z.number(),
+  payload: z.record(z.string(), z.unknown()).optional(),
+  activeFlags: z.record(z.string(), z.union([z.boolean(), z.string()])),
+});
+export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
+```
