@@ -52,7 +52,7 @@ Reglas no negociables:
 - Si un slice necesita de verdad otro slice de **su misma capa**, exponerlo con la notación `@x` de FSD
   (`entities/product/@x/cart.ts`) e importarlo como `@/entities/product/@x/cart`. Nunca con un import normal.
 - Estas reglas están **enforzadas por ESLint** (`no-restricted-imports` en `eslint.config.js`), no son
-  solo documentación: `npm run lint` falla si se rompen — tanto si el import se escribe con el alias
+  solo documentación: `pnpm lint` falla si se rompen — tanto si el import se escribe con el alias
   `@/` como con una ruta relativa, y tanto si apunta a una ruta interna del otro slice como a su
   barrel pelado. El propio enforcement tiene test en `test/fsd-boundaries.test.ts`: si tocas `LAYERS`,
   `SLICED_LAYERS` o los patrones, ese test es el que dice si la regla sigue mordiendo.
@@ -73,12 +73,15 @@ Reglas no negociables:
 ## Quality gates (deben pasar en local antes de pedir review)
 
 ```bash
-npm run typecheck    # tsc -b --noEmit (sigue las project references)
-npm run lint         # eslint (incluye el enforcement de capas FSD)
-npm run lint:react   # react-doctor
-npm test             # unit/integration (Vitest)
-npm run e2e          # e2e (Playwright; levanta Vite solo)
+pnpm typecheck    # tsc -b --noEmit (sigue las project references)
+pnpm lint         # eslint (incluye el enforcement de capas FSD)
+pnpm lint:react   # react-doctor
+pnpm test         # unit/integration (Vitest)
+pnpm e2e          # e2e (Playwright; levanta Vite solo)
 ```
+
+Gestor de paquetes: **pnpm** (versión fijada en `packageManager` de `package.json`). No usar npm/yarn
+ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
 
 `lint:react` corre con `--no-dead-code`: mientras el proyecto sea un esqueleto, el análisis de código
 muerto marca como no usadas las dependencias instaladas por adelantado. Reactivarlo (quitar el flag)

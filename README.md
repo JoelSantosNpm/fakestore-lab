@@ -9,24 +9,27 @@ con panel interno de DevTools/Feature Flags, experimentos A/B y analytics en tie
 ## Puesta en marcha
 
 ```bash
-npm install
-npm run dev          # http://localhost:5173
+pnpm install
+pnpm exec playwright install   # navegadores para los tests E2E (una vez)
+pnpm dev                       # http://localhost:5173
 ```
+
+Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enable`).
 
 ## Scripts
 
 | Script | Qué hace |
 |---|---|
-| `npm run dev` | Servidor de desarrollo de Vite |
-| `npm run build` | Typecheck + build de producción |
-| `npm run preview` | Sirve el build de producción |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm run lint` | ESLint, incluido el enforcement de capas FSD |
-| `npm run lint:react` | React Doctor |
-| `npm test` | Tests unitarios y de integración (Vitest) |
-| `npm run test:coverage` | Tests con informe de cobertura |
-| `npm run e2e` | Tests E2E (Playwright; levanta Vite solo) |
-| `npm run format` | Prettier |
+| `pnpm dev` | Servidor de desarrollo de Vite |
+| `pnpm build` | Typecheck + build de producción |
+| `pnpm preview` | Sirve el build de producción |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm lint` | ESLint, incluido el enforcement de capas FSD |
+| `pnpm lint:react` | React Doctor |
+| `pnpm test` | Tests unitarios y de integración (Vitest) |
+| `pnpm test:coverage` | Tests con informe de cobertura |
+| `pnpm e2e` | Tests E2E (Playwright; levanta Vite solo) |
+| `pnpm format` | Prettier |
 
 Antes de pedir review deben pasar en local `typecheck`, `lint`, `lint:react`, `test` y `e2e`.
 
@@ -48,7 +51,7 @@ src/
 ## Añadir componentes de Shadcn
 
 ```bash
-npx shadcn@latest add <componente>
+pnpm dlx shadcn@latest add <componente>
 ```
 
 Se instalan en `src/shared/ui/` y se importan como `@/shared/ui/<componente>`.
