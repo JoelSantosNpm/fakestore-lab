@@ -3,6 +3,7 @@ import { useAnalyticsStore } from '@/entities/analytics';
 import { CatalogPage } from '@/pages/catalog';
 import { ErrorPage } from '@/pages/error';
 import { NotFoundPage } from '@/pages/not-found';
+import { ProductPage } from '@/pages/product';
 import { RootLayout } from './layouts/RootLayout';
 
 export function createAppRouter() {
@@ -12,6 +13,7 @@ export function createAppRouter() {
       errorElement: <ErrorPage />,
       children: [
         { path: '/', element: <CatalogPage /> },
+        { path: '/products/:id', element: <ProductPage /> },
         { path: '*', element: <NotFoundPage /> },
       ],
     },

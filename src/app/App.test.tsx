@@ -1,12 +1,17 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { beforeEach, expect, it } from 'vitest';
 import { useAnalyticsStore } from '@/entities/analytics';
 import { useDevToolsStore } from '@/features/toggle-devtools';
+import { API_BASE_URL } from '@/shared/config/api';
+import { makeProduct } from '@/shared/lib/testing/products';
+import { server } from '@/shared/lib/testing/server';
 import { App } from './App';
 
 beforeEach(() => {
   useDevToolsStore.setState({ isOpen: false });
+  server.use(http.get(`${API_BASE_URL}/products`, () => HttpResponse.json([makeProduct()])));
 });
 
 it('renderiza la cabecera y el catálogo en la ruta raíz', () => {

@@ -23,7 +23,7 @@ Aplicación SPA de E-Commerce desarrollada en React 19, TypeScript y Vite, estru
 Barra de herramientas superior del catálogo con:
 
 - **Selector de Categorías:** Filter Pills (`electronics`, `jewelery`, `men's clothing`, `women's clothing`, `Todas`).
-- **Ordenación:** Desplegable (`Precio: Menor a Mayor`, `Precio: Mayor a Menor`, `Mejor Valorados`).
+- **Ordenación:** Desplegable (`Destacados` —orden de la API, por defecto—, `Precio: Menor a Mayor`, `Precio: Mayor a Menor`, `Mejor Valorados`).
 - **Paginación:** Dropdown de ítems por página (`8`, `12`, `Todos`) y controles de página anterior/siguiente. (La API solo tiene 20 productos.)
 - **Toggle de Layout (Grid / List):** Dos botones juntos con iconos de `lucide-react` (`LayoutGrid` vs `List`).
   - Cambia el estado global/local del layout a `'grid'` o `'list'`.
@@ -49,7 +49,7 @@ Barra de herramientas superior del catálogo con:
   - Card horizontal en layout flex de 3 columnas (`flex flex-col sm:flex-row items-center gap-4 p-4`).
   - **Columna 1 (Izquierda):** Imagen en contenedor de tamaño fijo (`w-32 h-32 object-contain flex-shrink-0`).
   - **Columna 2 (Centro):** Título completo en negrita, badge de categoría, estrellas de valoración y extracto de la descripción (`line-clamp-3`).
-  - **Columna 3 (Derecha):** Precio destacado, disponibilidad y Botón "Añadir al carrito" con ancho adaptativo a la derecha.
+  - **Columna 3 (Derecha):** Precio destacado, disponibilidad (texto fijo "En stock": la API no da stock) y Botón "Añadir al carrito" con ancho adaptativo a la derecha.
 
 #### C. Estilos Dinámicos del Botón CTA (Experimento A/B)
 
@@ -177,14 +177,16 @@ export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
 
 ### Estado del catálogo
 
-- Búsqueda, categoría, orden, ítems por página y página viven en los search params de la URL (enlaces compartibles).
+- Búsqueda, categoría, orden, ítems por página y página viven en los search params de la URL (enlaces compartibles). Los valores por defecto no se escriben y cambiar un filtro vuelve a la página 1.
+- Estados: skeletons mientras carga; error con botón "Reintentar"; sin resultados con botón "Limpiar filtros".
 - El layout `grid` / `list` es una preferencia persistida en localStorage.
 
 ### Totales y envío
 
-- Envío: `4,99 $` si el subtotal es menor de `50 $`; gratis a partir de `50 $`. Carrito vacío: `0 $`. Sin impuestos.
+- Envío: `$4.99` si el subtotal es menor de `$50`; gratis a partir de `$50`. Carrito vacío: `$0`. Sin impuestos.
+- Los precios se muestran en USD con formato `en-US` (`$109.95`).
 - `total = subtotal + envío`.
-- Si `shipping_banner_enabled === true`, un banner sobre el Header anuncia "Envío gratis a partir de 50 $" y el carrito muestra cuánto falta para alcanzarlo.
+- Si `shipping_banner_enabled === true`, un banner sobre el Header anuncia "Envío gratis a partir de $50" y el carrito muestra cuánto falta para alcanzarlo.
 
 ### Experimento A/B `cta_button_color`
 

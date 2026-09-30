@@ -100,5 +100,10 @@ export default defineConfig([
     files: ['src/shared/ui/**/*.tsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
+  {
+    // Utilidades de test: nunca pasan por Fast Refresh.
+    files: ['src/shared/lib/testing/**/*.tsx', 'src/**/*.test.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
   ...fsdBoundaries,
 ]);

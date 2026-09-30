@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { mockCatalog } from './catalog-mock';
+
+test.beforeEach(async ({ page }) => {
+  await mockCatalog(page);
+});
 
 test('la aplicación arranca y el panel de DevTools cambia una flag', async ({ page }) => {
   await page.goto('/');

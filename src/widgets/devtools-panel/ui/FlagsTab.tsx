@@ -6,7 +6,7 @@ const FLAGS: { name: FlagName; label: string; description: string }[] = [
   {
     name: 'shipping_banner_enabled',
     label: 'Banner de envío',
-    description: 'Anuncia el envío gratis a partir de 50 $.',
+    description: 'Anuncia el envío gratis a partir de $50.',
   },
   {
     name: 'express_checkout_flow',
