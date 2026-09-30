@@ -24,7 +24,7 @@ Barra de herramientas superior del catálogo con:
 
 - **Selector de Categorías:** Filter Pills (`electronics`, `jewelery`, `men's clothing`, `women's clothing`, `Todas`).
 - **Ordenación:** Desplegable (`Precio: Menor a Mayor`, `Precio: Mayor a Menor`, `Mejor Valorados`).
-- **Paginación / Límite:** Dropdown de ítems por página (`10`, `20`, `Todos`).
+- **Paginación:** Dropdown de ítems por página (`8`, `12`, `Todos`) y controles de página anterior/siguiente. (La API solo tiene 20 productos.)
 - **Toggle de Layout (Grid / List):** Dos botones juntos con iconos de `lucide-react` (`LayoutGrid` vs `List`).
   - Cambia el estado global/local del layout a `'grid'` o `'list'`.
 
@@ -166,3 +166,39 @@ export const AnalyticsEventSchema = z.object({
 });
 export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
 ```
+
+---
+
+## 4. Reglas de negocio
+
+### Rutas
+
+- `/` catálogo, `/products/:id` detalle de producto (destino de `product_clicked`), `/checkout` pago tradicional, cualquier otra → 404.
+
+### Estado del catálogo
+
+- Búsqueda, categoría, orden, ítems por página y página viven en los search params de la URL (enlaces compartibles).
+- El layout `grid` / `list` es una preferencia persistida en localStorage.
+
+### Totales y envío
+
+- Envío: `4,99 $` si el subtotal es menor de `50 $`; gratis a partir de `50 $`. Carrito vacío: `0 $`. Sin impuestos.
+- `total = subtotal + envío`.
+- Si `shipping_banner_enabled === true`, un banner sobre el Header anuncia "Envío gratis a partir de 50 $" y el carrito muestra cuánto falta para alcanzarlo.
+
+### Experimento A/B `cta_button_color`
+
+- A cada visitante se le asigna una variante al azar en su primera visita (`source: 'assigned'`), persistida en localStorage.
+- El selector de DevTools fuerza una variante (`source: 'override'`); se puede volver a sortear.
+- Al mostrarse el CTA se emite `experiment_exposure` una vez por sesión y variante.
+- El dashboard de Analytics muestra, por variante: exposiciones, `add_to_cart` y `checkout_completed`.
+
+### Checkout express
+
+- Modal sobre el carrito con el resumen del pedido, dirección y tarjeta de demo "guardadas" (`•••• 4242`) y un botón "Pagar ahora". Sin formulario.
+- Al pagar: mismo efecto que el checkout tradicional (toast de Sileo, carrito vacío, `checkout_completed`).
+
+### Persistencia
+
+- Stores persistidos (carrito, flags/experimentos, analytics, tema, layout) con `version`; lo rehidratado se valida con su schema Zod y, si no encaja, se descarta.
+- Analytics conserva como máximo los 200 eventos más recientes.
