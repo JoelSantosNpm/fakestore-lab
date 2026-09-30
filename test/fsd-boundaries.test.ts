@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from 'node:path';
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const root = path.resolve(import.meta.dirname, '..');
 const eslint = new ESLint({ cwd: root });
@@ -14,6 +14,11 @@ async function boundaryErrors(file: string, source: string) {
 }
 
 describe('límites de capas FSD (eslint.config.js)', () => {
+  // La primera pasada carga la config y los plugins de ESLint: que no cuente contra el timeout de un caso.
+  beforeAll(async () => {
+    await boundaryErrors('src/app/App.tsx', 'react');
+  }, 60_000);
+
   it.each([
     // Capa superior
     ['src/entities/cart/model/store.ts', '@/features/add-to-cart'],
