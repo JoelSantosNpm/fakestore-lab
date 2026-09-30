@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAnalyticsStore } from '@/entities/analytics';
 import { CartSummary, getCartTotals, useCartStore } from '@/entities/cart';
 import { useFeatureFlagsStore } from '@/entities/feature-flags';
+import { ExpressCheckoutDialog, startCheckout } from '@/features/checkout';
 import { CartLineControls } from '@/features/edit-cart';
 import { useCartDrawerStore } from '@/features/toggle-cart';
 import { formatPrice } from '@/shared/lib/format';
@@ -20,15 +21,27 @@ export function CartSheet() {
   const setOpen = useCartDrawerStore((state) => state.setOpen);
   const items = useCartStore((state) => state.items);
   const showShippingHint = useFeatureFlagsStore((state) => state.flags.shipping_banner_enabled);
+  const isExpress = useFeatureFlagsStore((state) => state.flags.express_checkout_flow);
+  const [isExpressOpen, setIsExpressOpen] = useState(false);
   const navigate = useNavigate();
 
-  const { itemCount, total, remainingForFreeShipping } = getCartTotals(items);
+  const { itemCount, remainingForFreeShipping } = getCartTotals(items);
   const isEmpty = items.length === 0;
 
-  const startCheckout = () => {
-    useAnalyticsStore.getState().track('checkout_started', { flow: 'standard', itemCount, total });
+  const checkout = () => {
+    if (isExpress) {
+      startCheckout('express');
+      setIsExpressOpen(true);
+      return;
+    }
+    startCheckout('standard');
     setOpen(false);
     navigate('/checkout');
+  };
+
+  const closeAfterExpress = () => {
+    setIsExpressOpen(false);
+    setOpen(false);
   };
 
   return (
@@ -83,12 +96,18 @@ export function CartSheet() {
                 </p>
               )}
               <CartSummary items={items} />
-              <Button size="lg" onClick={startCheckout}>
-                Finalizar compra
+              <Button size="lg" onClick={checkout}>
+                {isExpress ? 'Pago express' : 'Finalizar compra'}
               </Button>
             </SheetFooter>
           </>
         )}
+
+        <ExpressCheckoutDialog
+          open={isExpressOpen}
+          onOpenChange={setIsExpressOpen}
+          onCompleted={closeAfterExpress}
+        />
       </SheetContent>
     </Sheet>
   );

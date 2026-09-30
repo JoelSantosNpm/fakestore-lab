@@ -195,6 +195,14 @@ export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
 - Al mostrarse el CTA se emite `experiment_exposure` una vez por sesión y variante.
 - El dashboard de Analytics muestra, por variante: exposiciones, `add_to_cart` y `checkout_completed`.
 
+### Checkout tradicional
+
+- Schema del formulario: `CheckoutFormSchema` en `entities/order`. Nombre (≥ 2), email válido, dirección (≥ 5), ciudad (≥ 2), código postal (4–10 alfanuméricos), tarjeta de 13–19 dígitos que pasa Luhn, caducidad `MM/AA` no vencida, CVC de 3–4 dígitos.
+- Los errores se muestran bajo cada campo al enviar.
+- Con el carrito vacío, `/checkout` muestra un aviso y un enlace al catálogo en lugar del formulario.
+- Al confirmar: toast de Sileo, carrito vacío, `checkout_completed` (`flow: 'standard'`) y vuelta al catálogo.
+- Abrir el checkout desde el carrito emite `checkout_started` con el flujo (`standard` | `express`).
+
 ### Checkout express
 
 - Modal sobre el carrito con el resumen del pedido, dirección y tarjeta de demo "guardadas" (`•••• 4242`) y un botón "Pagar ahora". Sin formulario.

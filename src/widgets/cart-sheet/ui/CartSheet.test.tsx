@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { sileo } from 'sileo';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAnalyticsStore } from '@/entities/analytics';
 import { useCartStore } from '@/entities/cart';
 import { useFeatureFlagsStore } from '@/entities/feature-flags';
@@ -8,6 +9,8 @@ import { useCartDrawerStore } from '@/features/toggle-cart';
 import { makeProduct } from '@/shared/lib/testing/products';
 import { renderWithProviders } from '@/shared/lib/testing/render';
 import { CartSheet } from './CartSheet';
+
+vi.mock('sileo', () => ({ sileo: { success: vi.fn() } }));
 
 const backpack = makeProduct({ id: 1, title: 'Mochila', price: 20 });
 const ring = makeProduct({ id: 2, title: 'Anillo', price: 9.5 });
@@ -19,6 +22,7 @@ const summary = () => {
 const events = () => useAnalyticsStore.getState().events;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   localStorage.clear();
   useCartDrawerStore.setState({ isOpen: true });
   useAnalyticsStore.setState({ events: [] });
@@ -116,5 +120,30 @@ describe('CartSheet', () => {
       type: 'checkout_started',
       payload: { flow: 'standard', itemCount: 3, total: 43.99 },
     });
+  });
+
+  it('con express_checkout_flow activo paga en 1 clic desde un modal sin salir del carrito', async () => {
+    const user = userEvent.setup();
+    useFeatureFlagsStore.getState().setFlag('express_checkout_flow', true);
+    renderWithProviders(<CartSheet />);
+
+    await user.click(screen.getByRole('button', { name: 'Pago express' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Pago express' }));
+    expect(dialog.getByText('Visa •••• 4242')).toBeInTheDocument();
+    expect(dialog.getAllByRole('definition').at(-1)).toHaveTextContent('$43.99');
+    expect(screen.getByTestId('location').textContent).toBe('/');
+    expect(events()[0]).toMatchObject({ type: 'checkout_started', payload: { flow: 'express' } });
+
+    await user.click(dialog.getByRole('button', { name: 'Pagar ahora' }));
+
+    expect(useCartStore.getState().items).toEqual([]);
+    expect(useCartDrawerStore.getState().isOpen).toBe(false);
+    expect(events()[0]).toMatchObject({
+      type: 'checkout_completed',
+      payload: { flow: 'express', itemCount: 3, total: 43.99 },
+    });
+    expect(sileo.success).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('location').textContent).toBe('/');
   });
 });

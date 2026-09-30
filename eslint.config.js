@@ -96,9 +96,13 @@ export default defineConfig([
     },
   },
   {
-    // Primitivas generadas por Shadcn: exportan variantes (cva) junto al componente.
+    // Primitivas generadas por Shadcn: exportan variantes (cva) junto al componente, y el Label
+    // genérico recibe su `htmlFor` de quien lo usa.
     files: ['src/shared/ui/**/*.tsx'],
-    rules: { 'react-refresh/only-export-components': 'off' },
+    rules: {
+      'react-refresh/only-export-components': 'off',
+      'jsx-a11y/label-has-associated-control': 'off',
+    },
   },
   {
     // Utilidades de test: nunca pasan por Fast Refresh.
