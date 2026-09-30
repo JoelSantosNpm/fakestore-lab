@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyTheme, useThemeStore } from './store';
+import { applyTheme, initThemeSync, useThemeStore } from './store';
 
 beforeEach(() => {
   localStorage.clear();
@@ -45,6 +45,22 @@ describe('applyTheme', () => {
     expect(document.documentElement).toHaveClass('dark');
 
     applyTheme('light');
+    expect(document.documentElement).not.toHaveClass('dark');
+  });
+});
+
+describe('initThemeSync', () => {
+  it('aplica el tema actual y sigue los cambios hasta desuscribirse', () => {
+    useThemeStore.setState({ theme: 'dark' });
+
+    const unsubscribe = initThemeSync();
+    expect(document.documentElement).toHaveClass('dark');
+
+    useThemeStore.getState().toggleTheme();
+    expect(document.documentElement).not.toHaveClass('dark');
+
+    unsubscribe();
+    useThemeStore.getState().toggleTheme();
     expect(document.documentElement).not.toHaveClass('dark');
   });
 });

@@ -35,3 +35,9 @@ export const useThemeStore = create<ThemeState>()(
     },
   ),
 );
+
+/** Aplica el tema actual a `<html>` y lo mantiene sincronizado con el store. */
+export function initThemeSync() {
+  applyTheme(useThemeStore.getState().theme);
+  return useThemeStore.subscribe(({ theme }) => applyTheme(theme));
+}

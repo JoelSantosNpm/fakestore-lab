@@ -5,6 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FakeStore Labs</title>
+    <script>
+      // Aplica el tema guardado antes del primer pintado para evitar el parpadeo.
+      try {
+        var theme = JSON.parse(localStorage.getItem('fakestore-labs:theme')).state.theme;
+      } catch (error) {}
+      if (theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.classList.add('dark');
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
