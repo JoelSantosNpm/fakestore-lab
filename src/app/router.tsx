@@ -1,10 +1,8 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { useAnalyticsStore } from '@/entities/analytics';
 import { CatalogPage } from '@/pages/catalog';
-import { CheckoutPage } from '@/pages/checkout';
 import { ErrorPage } from '@/pages/error';
 import { NotFoundPage } from '@/pages/not-found';
-import { ProductPage } from '@/pages/product';
 import { RootLayout } from './layouts/RootLayout';
 
 export function createAppRouter() {
@@ -14,8 +12,14 @@ export function createAppRouter() {
       errorElement: <ErrorPage />,
       children: [
         { path: '/', element: <CatalogPage /> },
-        { path: '/products/:id', element: <ProductPage /> },
-        { path: '/checkout', element: <CheckoutPage /> },
+        {
+          path: '/products/:id',
+          lazy: async () => ({ Component: (await import('@/pages/product')).ProductPage }),
+        },
+        {
+          path: '/checkout',
+          lazy: async () => ({ Component: (await import('@/pages/checkout')).CheckoutPage }),
+        },
         { path: '*', element: <NotFoundPage /> },
       ],
     },

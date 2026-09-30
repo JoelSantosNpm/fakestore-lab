@@ -186,7 +186,7 @@ describe('ProductGrid', () => {
     const [firstCta] = within(list).getAllByRole('button', { name: 'Añadir al carrito' });
 
     expect(firstCta).toHaveAttribute('data-variant', 'green');
-    expect(firstCta).toHaveClass('bg-emerald-600');
+    expect(firstCta).toHaveClass('bg-emerald-700');
 
     await user.click(firstCta);
     await user.click(firstCta);

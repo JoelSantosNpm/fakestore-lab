@@ -7,7 +7,7 @@ import { Button } from '@/shared/ui/button';
 
 const SWATCH: Record<CTAColorVariant, string> = {
   blue: 'bg-blue-600',
-  green: 'bg-emerald-600',
+  green: 'bg-emerald-700',
   violet: 'bg-violet-600',
 };
 

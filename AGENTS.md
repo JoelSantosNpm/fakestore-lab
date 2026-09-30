@@ -56,6 +56,17 @@ Reglas no negociables:
   `@/` como con una ruta relativa, y tanto si apunta a una ruta interna del otro slice como a su
   barrel pelado. El propio enforcement tiene test en `test/fsd-boundaries.test.ts`: si tocas `LAYERS`,
   `SLICED_LAYERS` o los patrones, ese test es el que dice si la regla sigue mordiendo.
+  Lo que ESLint **no** comprueba: que `@x/<nombre>` lo consuma solo el slice `<nombre>` — eso es convención.
+- Dentro de un slice se importa con rutas relativas; el alias `@/` es para cruzar de capa.
+
+Mapa de slices actual:
+
+- `entities/`: `product`, `cart`, `feature-flags`, `analytics`, `order` — schema Zod + store/API + UI de la entidad.
+  Cruces: `product/@x/cart`, `feature-flags/@x/analytics`.
+- `features/`: `add-to-cart`, `edit-cart`, `toggle-cart`, `catalog-filters`, `checkout`, `toggle-flag`,
+  `toggle-devtools`, `toggle-theme` — orquestan entidades y emiten los eventos de analytics.
+- `widgets/`: `header`, `product-grid`, `cart-sheet`, `devtools-panel`.
+- `pages/`: `catalog`, `product`, `checkout`, `not-found`, `error`.
 
 ## Tipos y validación
 
@@ -77,15 +88,14 @@ pnpm typecheck    # tsc -b --noEmit (sigue las project references)
 pnpm lint         # eslint (incluye el enforcement de capas FSD)
 pnpm lint:react   # react-doctor
 pnpm test         # unit/integration (Vitest)
-pnpm e2e          # e2e (Playwright; levanta Vite solo)
+pnpm e2e          # e2e (Playwright; construye y sirve el build de producción con vite preview)
 ```
 
 Gestor de paquetes: **pnpm** (versión fijada en `packageManager` de `package.json`). No usar npm/yarn
 ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
 
-`lint:react` corre con `--no-dead-code`: mientras el proyecto sea un esqueleto, el análisis de código
-muerto marca como no usadas las dependencias instaladas por adelantado. Reactivarlo (quitar el flag)
-cuando las features del SPEC estén implementadas.
+Los E2E corren con la API mockeada (`e2e/catalog-mock.ts`) y pasan axe (`@axe-core/playwright`) en los
+flujos críticos: una violación de accesibilidad rompe `pnpm e2e`.
 
 CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) antes de mergear a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
 

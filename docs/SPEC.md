@@ -56,7 +56,7 @@ Barra de herramientas superior del catálogo con:
 En ambos tipos de tarjetas, el botón "Añadir al carrito" aplica dinámicamente la variante de color dictada por la flag `cta_button_color`:
 
 - `'blue'`: `bg-blue-600 hover:bg-blue-700 text-white`
-- `'green'`: `bg-emerald-600 hover:bg-emerald-700 text-white`
+- `'green'`: `bg-emerald-700 hover:bg-emerald-800 text-white` (emerald-600 con texto blanco no alcanza el contraste AA)
 - `'violet'`: `bg-violet-600 hover:bg-violet-700 text-white`
 
 ### 🟢 Carrito Slide-over (`widgets/CartSheet`)

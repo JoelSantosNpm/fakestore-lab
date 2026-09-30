@@ -28,10 +28,15 @@ Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enabl
 | `pnpm lint:react` | React Doctor |
 | `pnpm test` | Tests unitarios y de integración (Vitest) |
 | `pnpm test:coverage` | Tests con informe de cobertura |
-| `pnpm e2e` | Tests E2E (Playwright; levanta Vite solo) |
+| `pnpm e2e` | Tests E2E (Playwright; construye y sirve el build de producción) |
 | `pnpm format` | Prettier |
 
 Antes de pedir review deben pasar en local `typecheck`, `lint`, `lint:react`, `test` y `e2e`.
+
+## Despliegue
+
+Pensado para Vercel: `vercel.json` reescribe todas las rutas a `index.html` para que el enrutado
+del cliente funcione al recargar. Build: `pnpm build`; salida: `dist/`.
 
 ## Estructura
 

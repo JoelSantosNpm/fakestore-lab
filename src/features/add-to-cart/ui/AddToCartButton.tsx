@@ -7,7 +7,8 @@ import { addToCart, trackCtaExposure } from '../model/actions';
 
 const VARIANT_CLASSES: Record<CTAColorVariant, string> = {
   blue: 'bg-blue-600 hover:bg-blue-700 text-white',
-  green: 'bg-emerald-600 hover:bg-emerald-700 text-white',
+  // emerald-600 con texto blanco no llega al contraste AA (4.5:1); emerald-700 sí.
+  green: 'bg-emerald-700 hover:bg-emerald-800 text-white',
   violet: 'bg-violet-600 hover:bg-violet-700 text-white',
 };
 
