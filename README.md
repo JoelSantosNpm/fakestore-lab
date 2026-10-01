@@ -16,6 +16,10 @@ pnpm dev                       # http://localhost:5173
 
 Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enable`).
 
+`pnpm-workspace.yaml` endurece la instalación: rechaza versiones con menos de 7 días o peor
+firmadas que las anteriores. Si `pnpm install` bloquea un paquete, ver
+[`docs/SPEC.md` § 5](./docs/SPEC.md#5-cadena-de-suministro-dependencias) antes de tocar nada.
+
 ## Scripts
 
 | Script | Qué hace |

@@ -45,7 +45,7 @@
     "@eslint/js": "^10",
     "@playwright/test": "^1.62.1",
     "@tailwindcss/vite": "^4",
-    "@tanstack/eslint-plugin-query": "^5.104.0",
+    "@tanstack/eslint-plugin-query": "^5.103.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.6",

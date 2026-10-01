@@ -212,3 +212,13 @@ export type AnalyticsEvent = z.infer<typeof AnalyticsEventSchema>;
 
 - Stores persistidos (carrito, flags/experimentos, analytics, tema, layout) con `version`; lo rehidratado se valida con su schema Zod y, si no encaja, se descarta.
 - Analytics conserva como máximo los 200 eventos más recientes.
+
+## 5. Cadena de suministro (dependencias)
+
+Configurado en `pnpm-workspace.yaml`; `pnpm install` falla si una dependencia (directa o transitiva) no cumple:
+
+- **`minimumReleaseAge: 10080`** — no se instalan versiones publicadas hace menos de 7 días.
+- **`trustPolicy: no-downgrade`** — se rechaza una versión firmada con menos garantías (provenance / trusted publisher) que las anteriores del mismo paquete.
+- **`trustPolicyIgnoreAfter: 43200`** — ese control solo se aplica a versiones de los últimos 30 días; evita falsos positivos en versiones antiguas (p. ej. backports como `semver@6.3.1`).
+- **`trustPolicyExclude`** — excepciones revisadas a mano, siempre fijadas a una versión concreta y con el motivo en un comentario. Actual: `sileo@0.1.5`.
+- Si un paquete se bloquea: revisar el diff con la versión anterior (`npm diff --diff=pkg@a --diff=pkg@b`) antes de añadir una excepción; nunca desactivar la política entera.

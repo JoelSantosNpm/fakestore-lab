@@ -1,0 +1,23 @@
+# Endurecimiento de la cadena de suministro (ver docs/SPEC.md, sección 5).
+
+# No instalar versiones publicadas hace menos de 7 días (en minutos): da tiempo a que una
+# versión maliciosa se detecte y se retire del registro antes de que llegue aquí.
+minimumReleaseAge: 10080
+
+# Rechazar una versión si está peor firmada que las anteriores del mismo paquete
+# (p. ej. antes se publicaba desde CI con procedencia verificada y ahora no).
+trustPolicy: no-downgrade
+
+# Aplicar ese control solo a versiones publicadas en los últimos 30 días (en minutos), que es
+# la ventana en la que se explota un paquete secuestrado. Sin esto hay falsos positivos en
+# versiones antiguas: p. ej. semver@6.3.1 (backport de 2023 a la rama 6.x, publicado después
+# de versiones 7.x con provenance; la política compara por fecha, no por rama).
+trustPolicyIgnoreAfter: 43200
+
+# Excepciones revisadas a mano, siempre fijadas a una versión concreta (las siguientes
+# vuelven a pasar el control).
+# - sileo@0.1.5: publicada sin provenance a diferencia de 0.1.4. Mismo autor y único
+#   mantenedor; el diff con 0.1.4 solo añade la prop `theme` del Toaster (que usamos en
+#   app/providers.tsx) y un ajuste de duración, sin scripts de instalación ni red/eval.
+trustPolicyExclude:
+  - sileo@0.1.5
