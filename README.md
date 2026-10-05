@@ -3,7 +3,7 @@
 SPA de e-commerce (React 19 + TypeScript + Vite) que consume [fakestoreapi.com](https://fakestoreapi.com/products),
 con panel interno de DevTools/Feature Flags, experimentos A/B y analytics en tiempo real.
 
-- **Arquitectura, stack y quality gates:** [`AGENTS.md`](./AGENTS.md)
+- **Arquitectura, stack, convenciones del proyecto y quality gates:** [`AGENTS.md`](./AGENTS.md)
 - **Especificación funcional y UI/UX:** [`docs/SPEC.md`](./docs/SPEC.md)
 
 ## Puesta en marcha
@@ -22,18 +22,18 @@ firmadas que las anteriores. Si `pnpm install` bloquea un paquete, ver
 
 ## Scripts
 
-| Script | Qué hace |
-|---|---|
-| `pnpm dev` | Servidor de desarrollo de Vite |
-| `pnpm build` | Typecheck + build de producción |
-| `pnpm preview` | Sirve el build de producción |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm lint` | ESLint, incluido el enforcement de capas FSD |
-| `pnpm lint:react` | React Doctor |
-| `pnpm test` | Tests unitarios y de integración (Vitest) |
-| `pnpm test:coverage` | Tests con informe de cobertura |
-| `pnpm e2e` | Tests E2E (Playwright; construye y sirve el build de producción) |
-| `pnpm format` | Prettier |
+| Script               | Qué hace                                                         |
+| -------------------- | ---------------------------------------------------------------- |
+| `pnpm dev`           | Servidor de desarrollo de Vite                                   |
+| `pnpm build`         | Typecheck + build de producción                                  |
+| `pnpm preview`       | Sirve el build de producción                                     |
+| `pnpm typecheck`     | `tsc -b --noEmit` (sigue las project references)                 |
+| `pnpm lint`          | ESLint, incluido el enforcement de capas FSD                     |
+| `pnpm lint:react`    | React Doctor                                                     |
+| `pnpm test`          | Tests unitarios y de integración (Vitest)                        |
+| `pnpm test:coverage` | Tests con informe de cobertura                                   |
+| `pnpm e2e`           | Tests E2E (Playwright; construye y sirve el build de producción) |
+| `pnpm format`        | Prettier                                                         |
 
 Antes de pedir review deben pasar en local `typecheck`, `lint`, `lint:react`, `test` y `e2e`.
 

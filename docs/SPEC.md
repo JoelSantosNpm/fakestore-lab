@@ -10,15 +10,15 @@ Aplicación SPA de E-Commerce desarrollada en React 19, TypeScript y Vite, estru
 
 ## 2. Especificación Detallada de UI/UX & Layouts
 
-### 🟢 Header (`widgets/Header`)
+### 🟢 Header (`widgets/header` → `Header`)
 
 - **Logotipo:** Texto "FakeStore Labs" con badge estilizado `DEV / LABS`.
 - **Buscador Global:** Input con debounce que filtra productos por título.
-- **Contador del Carrito:** Botón con icono de bolsa/carrito y badge con recuento dinámico. Abre `widgets/CartSheet`.
+- **Contador del Carrito:** Botón con icono de bolsa/carrito y badge con recuento dinámico. Abre `widgets/cart-sheet`.
 - **Selector de Tema:** Botón Sol/Luna para alternar modo Claro/Oscuro (`.dark` en `<html>`).
-- **Acceso DevTools:** Botón con icono de terminal que abre/cierra `widgets/DevToolsPanel`.
+- **Acceso DevTools:** Botón con icono de terminal que abre/cierra `widgets/devtools-panel`.
 
-### 🟢 Controls Bar del Catálogo (`pages/CatalogPage`)
+### 🟢 Controls Bar del Catálogo (`features/catalog-filters` → `CatalogControls`, en `pages/catalog`)
 
 Barra de herramientas superior del catálogo con:
 
@@ -28,12 +28,12 @@ Barra de herramientas superior del catálogo con:
 - **Toggle de Layout (Grid / List):** Dos botones juntos con iconos de `lucide-react` (`LayoutGrid` vs `List`).
   - Cambia el estado global/local del layout a `'grid'` o `'list'`.
 
-### 🟢 Renderizado del Catálogo (`widgets/ProductGrid`)
+### 🟢 Renderizado del Catálogo (`widgets/product-grid` → `ProductGrid`)
 
 #### A. Modo Grid (`viewMode === 'grid'`)
 
 - Layout responsive (`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6`).
-- **Tarjeta Vertical (`ProductCardGrid`):**
+- **Tarjeta Vertical (`entities/product` → `ProductCardGrid`):**
   - Card contenedora con borde sutil y hover elevation.
   - Imagen en contenedor cuadrado de altura fija (`h-48 w-full object-contain p-4`).
   - Tag de categoría en letra pequeña arriba.
@@ -45,7 +45,7 @@ Barra de herramientas superior del catálogo con:
 #### B. Modo Lista (`viewMode === 'list'`)
 
 - Layout en columna única vertical (`flex flex-col gap-4`).
-- **Tarjeta Horizontal (`ProductCardList`):**
+- **Tarjeta Horizontal (`entities/product` → `ProductCardList`):**
   - Card horizontal en layout flex de 3 columnas (`flex flex-col sm:flex-row items-center gap-4 p-4`).
   - **Columna 1 (Izquierda):** Imagen en contenedor de tamaño fijo (`w-32 h-32 object-contain flex-shrink-0`).
   - **Columna 2 (Centro):** Título completo en negrita, badge de categoría, estrellas de valoración y extracto de la descripción (`line-clamp-3`).
@@ -59,24 +59,24 @@ En ambos tipos de tarjetas, el botón "Añadir al carrito" aplica dinámicamente
 - `'green'`: `bg-emerald-700 hover:bg-emerald-800 text-white` (emerald-600 con texto blanco no alcanza el contraste AA)
 - `'violet'`: `bg-violet-600 hover:bg-violet-700 text-white`
 
-### 🟢 Carrito Slide-over (`widgets/CartSheet`)
+### 🟢 Carrito Slide-over (`widgets/cart-sheet` → `CartSheet`)
 
 - Drawer lateral deslizante desde la derecha.
 - Lista con miniatura, título, precio unitario, selector `+` / `-` y papelera de reciclaje para eliminar.
 - Muestra el subtotal y total.
 - **Botón Checkout:**
   - Si `express_checkout_flow === false`: Navega a `/checkout`.
-  - Si `express_checkout_flow === true`: Despliega un Modal Express de Pago en 1-Clic sobre el mismo carrito.
+  - Si `express_checkout_flow === true`: Despliega un Modal Express de Pago en 1-Clic sobre el mismo carrito (`features/checkout` → `ExpressCheckoutDialog`).
 
-### 🟢 Página de Pago Tradicional (`pages/CheckoutPage`)
+### 🟢 Página de Pago Tradicional (`pages/checkout` → `CheckoutPage`)
 
 - Layout a 2 columnas (Formulario a la izquierda, Resumen de compra a la derecha).
-- Formulario Zod + `react-hook-form`:
+- Formulario Zod + `react-hook-form` (`features/checkout` → `CheckoutForm`):
   - Datos de Envío: Nombre, Email, Dirección, Ciudad, CP.
   - Datos de Pago: Tarjeta, Expiración, CVC.
 - Al confirmar la compra: Notificación festiva mediante **Sileo**, borrado del carrito en Zustand y emisión del evento `checkout_completed` en Analytics.
 
-### 🟢 Panel DevTools (`widgets/DevToolsPanel`)
+### 🟢 Panel DevTools (`widgets/devtools-panel` → `DevToolsPanel`)
 
 Siempre visible, también en build de producción — es una pieza central del portfolio, no una herramienta de debug a ocultar.
 
