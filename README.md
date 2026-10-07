@@ -3,7 +3,7 @@
 SPA de e-commerce (React 19 + TypeScript + Vite) que consume [fakestoreapi.com](https://fakestoreapi.com/products),
 con panel interno de DevTools/Feature Flags, experimentos A/B y analytics en tiempo real.
 
-- **Arquitectura, stack y quality gates:** [`AGENTS.md`](./AGENTS.md)
+- **Arquitectura, stack, convenciones del proyecto y quality gates:** [`AGENTS.md`](./AGENTS.md)
 - **Especificación funcional y UI/UX:** [`docs/SPEC.md`](./docs/SPEC.md)
 
 ## Puesta en marcha
@@ -16,22 +16,31 @@ pnpm dev                       # http://localhost:5173
 
 Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enable`).
 
+`pnpm-workspace.yaml` endurece la instalación: rechaza versiones con menos de 7 días o peor
+firmadas que las anteriores. Si `pnpm install` bloquea un paquete, ver
+[`docs/SPEC.md` § 5](./docs/SPEC.md#5-cadena-de-suministro-dependencias) antes de tocar nada.
+
 ## Scripts
 
-| Script | Qué hace |
-|---|---|
-| `pnpm dev` | Servidor de desarrollo de Vite |
-| `pnpm build` | Typecheck + build de producción |
-| `pnpm preview` | Sirve el build de producción |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm lint` | ESLint, incluido el enforcement de capas FSD |
-| `pnpm lint:react` | React Doctor |
-| `pnpm test` | Tests unitarios y de integración (Vitest) |
-| `pnpm test:coverage` | Tests con informe de cobertura |
-| `pnpm e2e` | Tests E2E (Playwright; levanta Vite solo) |
-| `pnpm format` | Prettier |
+| Script               | Qué hace                                                         |
+| -------------------- | ---------------------------------------------------------------- |
+| `pnpm dev`           | Servidor de desarrollo de Vite                                   |
+| `pnpm build`         | Typecheck + build de producción                                  |
+| `pnpm preview`       | Sirve el build de producción                                     |
+| `pnpm typecheck`     | `tsc -b --noEmit` (sigue las project references)                 |
+| `pnpm lint`          | ESLint, incluido el enforcement de capas FSD                     |
+| `pnpm lint:react`    | React Doctor                                                     |
+| `pnpm test`          | Tests unitarios y de integración (Vitest)                        |
+| `pnpm test:coverage` | Tests con informe de cobertura                                   |
+| `pnpm e2e`           | Tests E2E (Playwright; construye y sirve el build de producción) |
+| `pnpm format`        | Prettier                                                         |
 
 Antes de pedir review deben pasar en local `typecheck`, `lint`, `lint:react`, `test` y `e2e`.
+
+## Despliegue
+
+Pensado para Vercel: `vercel.json` reescribe todas las rutas a `index.html` para que el enrutado
+del cliente funcione al recargar. Build: `pnpm build`; salida: `dist/`.
 
 ## Estructura
 

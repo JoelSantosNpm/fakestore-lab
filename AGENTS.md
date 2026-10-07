@@ -56,11 +56,79 @@ Reglas no negociables:
   `@/` como con una ruta relativa, y tanto si apunta a una ruta interna del otro slice como a su
   barrel pelado. El propio enforcement tiene test en `test/fsd-boundaries.test.ts`: si tocas `LAYERS`,
   `SLICED_LAYERS` o los patrones, ese test es el que dice si la regla sigue mordiendo.
+  Lo que ESLint **no** comprueba: que `@x/<nombre>` lo consuma solo el slice `<nombre>` — eso es convención.
+- Dentro de un slice se importa con rutas relativas; el alias `@/` es para cruzar de capa.
+
+Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
+
+- `entities/`: schema Zod + store/API + UI de la entidad. Cruces `@x` existentes: `product/@x/cart`, `feature-flags/@x/analytics`.
+- `features/`: orquestan entidades y emiten casi todos los eventos de analytics.
 
 ## Tipos y validación
 
 - Todo tipo de dominio se infiere de un schema Zod con `z.infer<typeof XSchema>`. Nunca escribir una interface a mano que duplique un schema existente.
 - Los schemas viven en `entities/<entidad>` y son la fuente de verdad — si cambia el shape de un dato, se cambia el schema primero.
+
+## Convenciones del proyecto
+
+Cómo se hacen aquí las cosas que se repiten. Solo lo específico de este repo: lo genérico de FSD,
+React o las librerías vive en sus skills y en Context7, no aquí. Cada línea apunta a un ejemplo
+canónico; seguirlo en vez de inventar una variante.
+
+**Slices**
+
+- Segmentos: `model/` (schema, store, acciones), `lib/` (funciones puras), `api/` (queries), `ui/`, `@x/`.
+  Los tests van junto al fichero que prueban (`*.test.ts(x)`).
+
+**Datos remotos**
+
+- `fetchJson(path, Schema, signal)` (`shared/api/fetch-json.ts`) valida la respuesta con Zod. Cada
+  entidad expone sus queries como fábricas de `queryOptions`: `entities/product/api/products.ts`.
+
+**Estado y efectos**
+
+- Store persistido: `persist` con `name: 'fakestore-labs:<x>'`, `version`, `partialize` y
+  `merge: mergeValidated(PersistedSchema)` (`shared/lib/persist.ts`). Ejemplo: `entities/cart/model/store.ts`.
+- Una acción con efectos (store + analytics + toast) es una función plana en `features/<x>/model/`
+  que usa `getState()`, no un hook. Ejemplo: `features/add-to-cart/model/actions.ts`.
+- Toasts con `sileo` desde `features/*/model`; el `<Toaster>` está en `app/providers.tsx`.
+
+**Analytics** — `useAnalyticsStore.getState().track(type, payload)`; las entities nunca emiten.
+
+| Evento                | Emisor                 | Payload                           |
+| --------------------- | ---------------------- | --------------------------------- |
+| `page_view`           | `app/router.tsx`       | `{ path }`                        |
+| `product_clicked`     | `widgets/product-grid` | `{ productId, title }`            |
+| `add_to_cart`         | `features/add-to-cart` | `{ productId, title, price }`     |
+| `experiment_exposure` | `features/add-to-cart` | `{ experiment, variant, source }` |
+| `remove_from_cart`    | `features/edit-cart`   | `{ productId, title, quantity }`  |
+| `checkout_started`    | `features/checkout`    | `{ flow, itemCount, total }`      |
+| `checkout_completed`  | `features/checkout`    | `{ flow, itemCount, total }`      |
+| `flag_changed`        | `features/toggle-flag` | `{ flag, value }` ¹               |
+
+¹ `value` es `boolean` al cambiar un flag y el nombre de la variante (`string`) al forzar o reasignar
+el experimento `cta_button_color`.
+
+**Tests**
+
+- `renderWithProviders(ui, { route, path })` (`shared/lib/testing/render.tsx`): router en memoria y
+  QueryClient sin reintentos; la URL actual se lee en `getByTestId('location')`.
+- MSW con `onUnhandledRequest: 'error'`: cada test registra sus handlers con `server.use(...)`.
+  Fixtures con `makeProduct(overrides)` (`shared/lib/testing/products.ts`).
+- Stores en `beforeEach`: `localStorage.clear()` y `useXStore.setState(useXStore.getInitialState(), true)`.
+  Sileo se mockea con `vi.mock('sileo', ...)`. Ejemplo: `widgets/cart-sheet/ui/CartSheet.test.tsx`.
+- E2E: `mockCatalog(page)` (`e2e/catalog-mock.ts`) y `expectNoA11yViolations(page)` (`e2e/a11y.ts`).
+  Los helpers compartidos entre specs viven en ficheros propios de `e2e/`, nunca dentro de un `*.spec.ts`.
+
+**Mantenimiento (obligatorio en `/ce-work`)**
+
+- Al introducir un patrón que otro código deberá repetir, o al cambiar uno de los de aquí, se
+  actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado.
+- Si has tenido que leer código para averiguar cómo se hace algo que no estaba aquí, añádelo.
+- Una línea por convención con su fichero de ejemplo; nunca código copiado. Lo que deja de usarse se borra.
+- Si la sección pasa de ~60 líneas, mover el detalle a `docs/conventions.md`: este fichero se carga
+  en cada sesión y aquel no. El enlace que quede aquí debe decir cuándo leerlo ("antes de crear un
+  store, query, acción o test, lee `docs/conventions.md`"), no solo "ver `docs/conventions.md`".
 
 ## Alcance de testing (obligatorio para toda feature nueva)
 
@@ -77,17 +145,20 @@ pnpm typecheck    # tsc -b --noEmit (sigue las project references)
 pnpm lint         # eslint (incluye el enforcement de capas FSD)
 pnpm lint:react   # react-doctor
 pnpm test         # unit/integration (Vitest)
-pnpm e2e          # e2e (Playwright; levanta Vite solo)
+pnpm e2e          # e2e (Playwright; construye y sirve el build de producción con vite preview)
 ```
+
+Mientras se itera, verificar solo lo tocado: `pnpm vitest run <ruta>` y `pnpm exec eslint <ruta>`
+(más `pnpm typecheck`, que es rápido). Los gates completos, una vez al cerrar; `pnpm e2e` es el
+más lento porque construye el build de producción.
 
 Gestor de paquetes: **pnpm** (versión fijada en `packageManager` de `package.json`). No usar npm/yarn
 ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
 
-`lint:react` corre con `--no-dead-code`: mientras el proyecto sea un esqueleto, el análisis de código
-muerto marca como no usadas las dependencias instaladas por adelantado. Reactivarlo (quitar el flag)
-cuando las features del SPEC estén implementadas.
+Los E2E corren con la API mockeada (`e2e/catalog-mock.ts`) y pasan axe (`@axe-core/playwright`) en los
+flujos críticos: una violación de accesibilidad rompe `pnpm e2e`.
 
-CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) antes de mergear a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
+CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) en cada PR y en cada push a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
 
 ## Flujo de trabajo (Compound Engineering)
 
@@ -95,7 +166,8 @@ Loop estándar por feature: `/ce-brainstorm` → `/ce-plan` → `/ce-work` → `
 
 - `/ce-brainstorm` y `/ce-plan`: usar `docs/SPEC.md` como fuente del requisito funcional.
 - `/ce-work`: implementar respetando las capas FSD y los quality gates de arriba.
-- `/ce-code-review`: no saltarlo aunque el cambio parezca trivial.
+- `/ce-code-review`: no saltarlo aunque el cambio parezca trivial. Incluye comprobar si el diff
+  introduce o cambia una convención y, si es así, que esté reflejada en "Convenciones del proyecto".
 - `/ce-compound`: registrar decisiones o gotchas reales (p. ej. un patrón de Zustand+persist que costó resolver), no un resumen genérico del diff.
 
 ## Convenciones de commit/PR

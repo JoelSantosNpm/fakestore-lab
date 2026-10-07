@@ -11,6 +11,23 @@ node_modules
 dist
 dist-ssr
 *.local
+*.tsbuildinfo
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Testing
+coverage
+playwright-report
+test-results
+blob-report
+playwright/.cache
+
+# Agent skills (reinstalables desde skills-lock.json)
+.agents/
+.claude/skills/
 
 # Editor directories and files
 .vscode/*
