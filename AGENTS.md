@@ -59,14 +59,10 @@ Reglas no negociables:
   Lo que ESLint **no** comprueba: que `@x/<nombre>` lo consuma solo el slice `<nombre>` — eso es convención.
 - Dentro de un slice se importa con rutas relativas; el alias `@/` es para cruzar de capa.
 
-Mapa de slices actual:
+Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
 
-- `entities/`: `product`, `cart`, `feature-flags`, `analytics`, `order` — schema Zod + store/API + UI de la entidad.
-  Cruces: `product/@x/cart`, `feature-flags/@x/analytics`.
-- `features/`: `add-to-cart`, `edit-cart`, `toggle-cart`, `catalog-filters`, `checkout`, `toggle-flag`,
-  `toggle-devtools`, `toggle-theme` — orquestan entidades y emiten casi todos los eventos de analytics.
-- `widgets/`: `header`, `product-grid`, `cart-sheet`, `devtools-panel`.
-- `pages/`: `catalog`, `product`, `checkout`, `not-found`, `error`.
+- `entities/`: schema Zod + store/API + UI de la entidad. Cruces `@x` existentes: `product/@x/cart`, `feature-flags/@x/analytics`.
+- `features/`: orquestan entidades y emiten casi todos los eventos de analytics.
 
 ## Tipos y validación
 
@@ -108,7 +104,10 @@ canónico; seguirlo en vez de inventar una variante.
 | `remove_from_cart`    | `features/edit-cart`   | `{ productId, title, quantity }`  |
 | `checkout_started`    | `features/checkout`    | `{ flow, itemCount, total }`      |
 | `checkout_completed`  | `features/checkout`    | `{ flow, itemCount, total }`      |
-| `flag_changed`        | `features/toggle-flag` | `{ flag, value }`                 |
+| `flag_changed`        | `features/toggle-flag` | `{ flag, value }` ¹               |
+
+¹ `value` es `boolean` al cambiar un flag y el nombre de la variante (`string`) al forzar o reasignar
+el experimento `cta_button_color`.
 
 **Tests**
 
@@ -118,7 +117,8 @@ canónico; seguirlo en vez de inventar una variante.
   Fixtures con `makeProduct(overrides)` (`shared/lib/testing/products.ts`).
 - Stores en `beforeEach`: `localStorage.clear()` y `useXStore.setState(useXStore.getInitialState(), true)`.
   Sileo se mockea con `vi.mock('sileo', ...)`. Ejemplo: `widgets/cart-sheet/ui/CartSheet.test.tsx`.
-- E2E: `mockCatalog(page)` (`e2e/catalog-mock.ts`) y `expectNoA11yViolations` de `e2e/checkout.spec.ts`.
+- E2E: `mockCatalog(page)` (`e2e/catalog-mock.ts`) y `expectNoA11yViolations(page)` (`e2e/a11y.ts`).
+  Los helpers compartidos entre specs viven en ficheros propios de `e2e/`, nunca dentro de un `*.spec.ts`.
 
 **Mantenimiento (obligatorio en `/ce-work`)**
 
@@ -126,8 +126,9 @@ canónico; seguirlo en vez de inventar una variante.
   actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado.
 - Si has tenido que leer código para averiguar cómo se hace algo que no estaba aquí, añádelo.
 - Una línea por convención con su fichero de ejemplo; nunca código copiado. Lo que deja de usarse se borra.
-- Si la sección pasa de ~60 líneas, mover el detalle a `docs/conventions.md` y dejar aquí un enlace:
-  este fichero se carga en cada sesión.
+- Si la sección pasa de ~60 líneas, mover el detalle a `docs/conventions.md`: este fichero se carga
+  en cada sesión y aquel no. El enlace que quede aquí debe decir cuándo leerlo ("antes de crear un
+  store, query, acción o test, lee `docs/conventions.md`"), no solo "ver `docs/conventions.md`".
 
 ## Alcance de testing (obligatorio para toda feature nueva)
 
@@ -157,7 +158,7 @@ ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
 Los E2E corren con la API mockeada (`e2e/catalog-mock.ts`) y pasan axe (`@axe-core/playwright`) en los
 flujos críticos: una violación de accesibilidad rompe `pnpm e2e`.
 
-CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) antes de mergear a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
+CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) en cada PR y en cada push a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
 
 ## Flujo de trabajo (Compound Engineering)
 
