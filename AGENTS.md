@@ -5,7 +5,7 @@
 SPA de e-commerce (React 19 + TypeScript + Vite) que consume `https://fakestoreapi.com/products`,
 con panel interno de DevTools/Feature Flags, experimentos A/B y analytics en tiempo real.
 La especificación funcional completa (pantallas, estados, copy) vive en `docs/SPEC.md`.
-Consúltalo al planificar una feature (`/ce-plan`), no lo dupliques aquí.
+Consúltalo al planificar una feature, no lo dupliques aquí.
 
 Es un proyecto de **portfolio**: el `DevToolsPanel` debe estar siempre visible, también en build de producción — es la prueba de que el sistema de flags/experimentos/analytics funciona de verdad. No añadir lógica que lo oculte o lo condicione por `NODE_ENV`.
 
@@ -120,7 +120,7 @@ el experimento `cta_button_color`.
 - E2E: `mockCatalog(page)` (`e2e/catalog-mock.ts`) y `expectNoA11yViolations(page)` (`e2e/a11y.ts`).
   Los helpers compartidos entre specs viven en ficheros propios de `e2e/`, nunca dentro de un `*.spec.ts`.
 
-**Mantenimiento (obligatorio en `/ce-work`)**
+**Mantenimiento (obligatorio al implementar)**
 
 - Al introducir un patrón que otro código deberá repetir, o al cambiar uno de los de aquí, se
   actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado.
@@ -129,6 +129,23 @@ el experimento `cta_button_color`.
 - Si la sección pasa de ~60 líneas, mover el detalle a `docs/conventions.md`: este fichero se carga
   en cada sesión y aquel no. El enlace que quede aquí debe decir cuándo leerlo ("antes de crear un
   store, query, acción o test, lee `docs/conventions.md`"), no solo "ver `docs/conventions.md`".
+
+## Gotchas
+
+Trampas y decisiones reales que costó resolver, para no redescubrirlas. Se añade una al cerrar una
+tarea en la que apareció una; una línea con la causa y dónde se ve, no un resumen del diff.
+
+- Windows con `core.autocrlf=true`: `prettier --check` marca todos los ficheros por los CRLF de la
+  copia de trabajo, pero el repo está en LF y CI no pasa Prettier. Se comprueba quitando los `\r`:
+  `tr -d '\r' < f | pnpm exec prettier --stdin-filepath f --check`.
+- `pnpm lint:react` imprime avisos y sale con 0: cuenta el exit code, no que haya avisos.
+- axe a media animación mide contrastes falsos: `expectNoA11yViolations` espera a que acaben (`e2e/a11y.ts`).
+- Las skills de terceros no están duplicadas: viven en `.agents/skills/` (donde instala skills.sh) y
+  `.claude/skills/<x>` son symlinks a ellas, porque Claude Code solo lee `.claude/skills/`. Ambas
+  rutas están en `.gitignore` y se reinstalan con `skills-lock.json`.
+- Una skill propia va como carpeta real en `.claude/skills/<nombre>/` y se versiona añadiendo
+  `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada y, con
+  `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
 
 ## Alcance de testing (obligatorio para toda feature nueva)
 
@@ -148,9 +165,11 @@ pnpm test         # unit/integration (Vitest)
 pnpm e2e          # e2e (Playwright; construye y sirve el build de producción con vite preview)
 ```
 
-Mientras se itera, verificar solo lo tocado: `pnpm vitest run <ruta>` y `pnpm exec eslint <ruta>`
-(más `pnpm typecheck`, que es rápido). Los gates completos, una vez al cerrar; `pnpm e2e` es el
-más lento porque construye el build de producción.
+La skill `verify` (`.claude/skills/verify/`) los ejecuta con `scripts/check.sh`: en modo rápido
+mientras se itera (`pnpm typecheck` más eslint y `vitest related` sobre lo cambiado respecto a
+main) y con `full` los cinco gates al cerrar; `pnpm e2e` es el más lento porque construye el build
+de producción. Además revisa el diff en busca de tests debilitados y las reglas de este fichero que
+ESLint no cubre.
 
 Gestor de paquetes: **pnpm** (versión fijada en `packageManager` de `package.json`). No usar npm/yarn
 ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
@@ -160,17 +179,19 @@ flujos críticos: una violación de accesibilidad rompe `pnpm e2e`.
 
 CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) en cada PR y en cada push a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
 
-## Flujo de trabajo (Compound Engineering)
+## Flujo de trabajo
 
-Loop estándar por feature: `/ce-brainstorm` → `/ce-plan` → `/ce-work` → `/ce-code-review` → `/ce-compound`.
+Loop estándar por feature: planificar → implementar → `/verify` → `/code-review` → commit/PR.
 
-- `/ce-brainstorm` y `/ce-plan`: usar `docs/SPEC.md` como fuente del requisito funcional.
-- `/ce-work`: implementar respetando las capas FSD y los quality gates de arriba.
-- `/ce-code-review`: no saltarlo aunque el cambio parezca trivial. Incluye comprobar si el diff
+- Planificar: `docs/SPEC.md` es la fuente del requisito funcional. Decidir en qué capa va cada pieza
+  (y preguntar si no está claro) antes de escribir código.
+- Implementar respetando las capas FSD y las convenciones; `/verify` en modo rápido mientras se itera.
+- `/verify full` antes de commitear o abrir el PR. Nada se da por terminado sin su informe.
+- `/code-review`: no saltarlo aunque el cambio parezca trivial. Incluye comprobar si el diff
   introduce o cambia una convención y, si es así, que esté reflejada en "Convenciones del proyecto".
-- `/ce-compound`: registrar decisiones o gotchas reales (p. ej. un patrón de Zustand+persist que costó resolver), no un resumen genérico del diff.
+- Al cerrar, si apareció una trampa o una decisión que costó resolver, se añade a "Gotchas".
 
 ## Convenciones de commit/PR
 
-- Un commit = una unidad de trabajo coherente con el plan de `/ce-plan`.
+- Un commit = una unidad de trabajo coherente con el plan de la feature.
 - El mensaje de PR debe enlazar qué parte de `docs/SPEC.md` implementa.

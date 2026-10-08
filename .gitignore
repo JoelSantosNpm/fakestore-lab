@@ -25,9 +25,10 @@ test-results
 blob-report
 playwright/.cache
 
-# Agent skills (reinstalables desde skills-lock.json)
+# Agent skills de terceros (reinstalables desde skills-lock.json); las propias del repo se versionan
 .agents/
-.claude/skills/
+.claude/skills/*
+!.claude/skills/verify/
 
 # Editor directories and files
 .vscode/*
