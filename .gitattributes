@@ -1,0 +1,2 @@
+# Los scripts de shell siempre en LF: el bash de WSL/Linux/macOS falla con CRLF
+*.sh text eol=lf
