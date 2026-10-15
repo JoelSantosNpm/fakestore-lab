@@ -115,6 +115,14 @@ removed_expects="$(
 )"
 echo "expect() en tests: +$added_expects / -$removed_expects (si se quitan más de los que se añaden, revisar por qué)"
 
+# AGENTS.md se carga entero en cada sesión: por encima de este límite el detalle va a docs/.
+agents_max=200
+agents_lines="$(wc -l < AGENTS.md)"
+if ((agents_lines > agents_max)); then
+  echo "FALLA — AGENTS.md tiene $agents_lines líneas (máximo $agents_max): mueve a docs/ lo que solo importa en un caso concreto."
+  failed+=("AGENTS.md")
+fi
+
 echo
 if ((${#failed[@]})); then
   echo "RESULTADO: FALLA (${failed[*]})"

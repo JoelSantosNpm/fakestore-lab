@@ -1,0 +1,178 @@
+# Guardarraíles de Claude Code
+
+Este repo se desarrolla con ayuda de [Claude Code](https://code.claude.com/docs/en/overview), un
+agente que edita ficheros y ejecuta comandos. Este documento explica qué controles automáticos tiene
+el proyecto sobre ese agente, por qué existen y qué hacer cuando saltan. No hace falta conocer Claude
+Code para entenderlo.
+
+## Instrucciones frente a hooks
+
+`AGENTS.md` contiene las reglas del proyecto: usar pnpm, no romper las capas FSD, no dar nada por
+terminado sin pasar los tests… Claude las lee al empezar cada sesión, pero son **instrucciones**: el
+modelo puede olvidarlas en una sesión larga, interpretarlas mal o saltárselas por las prisas.
+
+Un **hook** es un script que Claude Code ejecuta automáticamente en momentos concretos (antes de un
+comando, después de editar un fichero, al terminar). No depende de que el modelo se acuerde: lo
+lanza el propio programa, y puede dejar pasar la acción, bloquearla o devolverle a Claude un mensaje
+que tiene que atender. Es la diferencia entre poner un cartel de "no pisar el césped" y poner una
+valla.
+
+Los hooks se declaran en `.claude/settings.json` (versionado, así que aplican a cualquiera que
+trabaje con Claude Code en el repo) y los scripts viven en `.claude/hooks/`.
+
+## Dónde actúa cada uno en un turno
+
+Un "turno" es lo que hace Claude desde que le pides algo hasta que te responde:
+
+```
+ tú pides algo ─────────────────────► stop-gate    (foto del repo al empezar el turno)
+      │
+      ▼
+ Claude decide ejecutar un comando ──► bash-guard   (antes: ¿es peligroso o va contra las reglas?)
+      │
+ Claude edita un fichero ───────────► post-edit    (después: formatear y lintar ese fichero)
+      │
+   … repite …
+      │
+ Claude quiere terminar ────────────► stop-gate    (¿siguen pasando typecheck, lint y tests?)
+      │
+      ▼
+ te responde
+```
+
+Además, unas reglas de `permissions` (no son hooks, pero también van en `.claude/settings.json`)
+impiden tocar ciertos ficheros.
+
+## bash-guard — antes de cada comando de shell
+
+**Qué hace.** Lee el comando que Claude va a ejecutar (en Bash o PowerShell) y decide si lo deniega,
+te pide confirmación o lo deja pasar:
+
+| Deniega                                                     | Pide confirmación                                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `npm`, `npx`, `yarn` (el repo usa pnpm)                     | `git push` o `git commit` estando en `main`                                                |
+| Force push a `main`, o a cualquier rama sin `--with-lease`  | `git reset --hard`, `git clean -f`, `git checkout/restore <ruta>`                          |
+| `--no-verify`, `--no-gpg-sign` y similares                  | `git branch -D`, `git stash drop/clear`                                                    |
+| `rm -rf` de `.`, `src`, `.git` o fuera del repo (`/`, `~`…) | Otro borrado recursivo, también en el temporal del sistema (salvo `node_modules`, `dist`…) |
+
+Analiza también lo que va encadenado (`cd x && npm i`) o envuelto (`bash -c "…"`), y no se confunde
+con lo que va dentro de un mensaje de commit.
+
+**Por qué existe.** Un agente con acceso a la terminal puede borrar trabajo sin commitear, reescribir
+la historia de `main` o generar un `package-lock.json` que desincroniza las dependencias. Son errores
+caros y, a veces, irreversibles. Las reglas de pnpm y de no saltarse hooks ya estaban en `AGENTS.md`;
+aquí se hacen cumplir.
+
+**Qué verás.** Si deniega, Claude recibe el motivo con la alternativa (por ejemplo, "usa
+`pnpm dlx <paquete>` en lugar de npx") y normalmente se corrige solo. Si pide confirmación, te sale
+el diálogo de permisos con el motivo.
+
+**Cuando está justificado.** Lo que "pide confirmación" se aprueba en ese diálogo. Lo denegado tiene
+siempre una alternativa: `--force-with-lease` en vez de `--force`, `pnpm` en vez de `npm`. Si de
+verdad necesitas lo denegado, ejecútalo tú en tu terminal.
+
+## post-edit — después de cada edición
+
+**Qué hace.** Cada vez que Claude escribe o edita un `.ts`, `.tsx`, `.css` o `.md`, le pasa Prettier
+(formato) y, si es código, ESLint. Si ESLint encuentra un error, se lo devuelve a Claude en ese mismo
+momento.
+
+**Por qué existe.** ESLint incluye el enforcement de las capas de Feature-Sliced Design: un import a
+una capa superior o a la ruta interna de otro slice es un error. Sin este hook, ese error aparecería
+al final, en `pnpm lint`, cuando el código ya se ha construido encima de él. Formatear al vuelo evita
+además que el diff se llene de cambios de formato.
+
+**Qué verás.** Normalmente nada: el fichero queda formateado. Si hay un error de lint, Claude lo
+recibe con la salida de ESLint y lo corrige en el siguiente paso. Tarda unos 3 segundos por edición.
+
+**Cuando está justificado.** No bloquea la edición, solo informa. No se debe "arreglar" con
+`eslint-disable`: si la regla no encaja, se discute la regla.
+
+## stop-gate — al terminar el turno
+
+**Qué hace.** Cuando Claude va a dar el turno por terminado, ejecuta el modo rápido de los quality
+gates (`bash .claude/skills/verify/scripts/check.sh`: typecheck, más ESLint y los tests de lo que ha
+cambiado respecto a `main`). Si fallan, no le deja terminar y le devuelve el error para que lo
+arregle. Antes avisa de ficheros basura sin trackear (`package-lock.json`, `*.orig`, `scratch.ts`…).
+
+**Por qué existe.** Es el fallo más habitual de un agente: decir "listo" con los tests en rojo, o
+con un error de tipos en un fichero que no ha vuelto a mirar. La skill `verify` ya lo comprobaba,
+pero había que acordarse de invocarla.
+
+**Para que no salga caro:**
+
+- Solo se ejecuta si Claude ha cambiado algo en este turno (compara con una foto del repo tomada al
+  recibir tu mensaje) y el código no es el mismo que ya pasó. Un turno de solo preguntas no ejecuta
+  nada, aunque tengas trabajo tuyo a medias en rojo; uno que solo toca documentación (`.md`),
+  tampoco.
+- Bloquea como mucho 3 veces por turno. Si sigue en rojo, deja terminar y te avisa con un mensaje,
+  para no entrar en un bucle con un fallo que necesita tu decisión.
+- Si los tests fallaron 2 o más veces antes de pasar, le pide a Claude una sola vez que valore anotar
+  la causa en "Gotchas" de `AGENTS.md`. Es el momento en que mejor la conoce; después, al compactar
+  la conversación, ese detalle se pierde.
+
+**Qué verás.** Si todo pasa, nada (la primera vez tarda unos 35 s). Si falla, verás que Claude
+sigue trabajando tras un mensaje `[stop-gate · intento 1/3]`.
+
+**Cuando está justificado.** Si quieres parar con el código en rojo a propósito, díselo a Claude.
+Tras 3 intentos el hook le deja parar. Para forzar que el gate se repita, borra
+`node_modules/.cache/claude-hooks/stop-gate.json`.
+
+## permissions — ficheros protegidos
+
+- **Denegado:** leer o editar `.env` y `.env.*` (secretos) y editar `pnpm-lock.yaml` a mano (solo lo
+  cambia `pnpm`).
+- **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
+  `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `.claude/settings.json`,
+  `.claude/hooks/`, la skill `verify` y `.github/workflows/`.
+
+**Por qué.** Cuando algo no pasa, el atajo tentador es aflojar la regla en vez de arreglar el código.
+Así no puede hacerse sin que lo veas.
+
+## Qué no hacen
+
+- No sustituyen a `/verify full` antes de commitear: el stop-gate no ejecuta `lint:react` ni los E2E
+  (tardan demasiado para cada turno).
+- No sustituyen a CI: solo actúan cuando se trabaja con Claude Code.
+- No son seguridad frente a alguien malintencionado: son una red contra errores, no un sandbox.
+  `bash-guard` cubre las formas habituales de escribir un comando (encadenado, en varias líneas,
+  dentro de `bash -c`, `$(…)` o un heredoc a una shell), pero no es un intérprete de shell completo:
+  quien quiera esquivarlo, puede.
+- Si tienes trabajo a medias en rojo y Claude toca algo en el mismo turno, el gate falla también por
+  lo tuyo. Díselo, o deja que tras 3 intentos pare y te avise.
+
+## Problemas conocidos
+
+- **Por qué Node y no bash + `jq`.** `jq` no viene con Git Bash en Windows, y Node ya es requisito
+  del proyecto.
+- **Probar un hook a mano en Windows.** Las rutas del JSON de entrada van en formato Windows
+  (`cygpath -m`). Con `/c/...`, `post-edit` cree que el fichero está fuera del repo y no hace nada.
+- **`--end-of-line auto` en `post-edit`.** Con `core.autocrlf=true`, pasar los CRLF de la copia de
+  trabajo a LF no cambia `git diff`, pero deja el fichero como modificado en `git status`.
+- **Cómo detecta cambios el stop-gate.** Usa el árbol git de la copia de trabajo (`git add -A` +
+  `git write-tree` con un índice temporal), no `git diff HEAD`. Con el diff, un commit a mitad de
+  turno dejaba el árbol limpio y el gate no se ejecutaba.
+
+## Skills
+
+- **De terceros** (FSD, Vercel…): viven en `.agents/skills/`, donde las instala skills.sh, y
+  `.claude/skills/<x>` son symlinks a ellas, porque Claude Code solo lee `.claude/skills/`. Ambas
+  rutas están en `.gitignore` y la lista está en `skills-lock.json`. Ojo: restaurar desde el lock
+  (`skills install`) solo rellena `.agents/skills/`; los symlinks de `.claude/skills/` hay que
+  recrearlos.
+- **Propias** (como `verify`): carpeta real en `.claude/skills/<nombre>/`, versionada añadiendo
+  `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada y, con
+  `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
+
+## Añadir o cambiar un hook
+
+1. Script Node `.mjs` en `.claude/hooks/` que lea el JSON del evento por stdin. El contrato de
+   entrada y salida de cada evento está en la
+   [referencia de hooks](https://code.claude.com/docs/en/hooks).
+2. Test de caja negra en `test/claude-hooks.test.ts`: lanzar el script con un payload y comprobar su
+   salida. El modo rápido de `check.sh` los ejecuta en cuanto cambia algo en `.claude/hooks/`, y
+   ESLint lintea los scripts (bloque `.claude/hooks/**/*.mjs` de `eslint.config.js`).
+3. Registrarlo en `.claude/settings.json`.
+4. Abrir una sesión nueva de Claude Code (los hooks se cargan al arrancar) y comprobar con `/hooks`
+   que aparece.
+5. Actualizar este documento.
