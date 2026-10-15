@@ -74,7 +74,20 @@ const fsdBoundaries = [
 ];
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'playwright-report', 'test-results', '.agents', '.claude']),
+  globalIgnores([
+    'dist',
+    'coverage',
+    'playwright-report',
+    'test-results',
+    '.agents',
+    '.claude/skills',
+  ]),
+  {
+    // Hooks de Claude Code: scripts Node sueltos, sin TypeScript.
+    files: ['.claude/hooks/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -48,6 +48,8 @@ case "$mode" in
     for file in "${changed[@]}"; do
       [[ "$file" =~ \.(ts|tsx|js|mjs|cjs)$ ]] && lintable+=("$file")
       [[ "$file" =~ ^(src|test)/.*\.(ts|tsx)$ ]] && testable+=("$file")
+      # Los tests de los hooks los lanzan como proceso, sin importarlos: vitest related no los ve.
+      [[ "$file" =~ ^\.claude/hooks/ ]] && testable+=("test/claude-hooks.test.ts")
       [[ "$file" =~ ^e2e/|^playwright\.config\.ts$ ]] && e2e_touched=true
       # Afectan a todo el repo: lint y tests sobre lo cambiado no bastan (el setup de Vitest no se
       # importa desde ningún test, así que vitest related tampoco lo ve).
