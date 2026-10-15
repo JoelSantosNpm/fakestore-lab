@@ -2,7 +2,7 @@
 // Tests de caja negra de los hooks de Claude Code (.claude/hooks): se lanzan como lo hace el
 // harness, con el JSON del evento por stdin, y se comprueba su salida.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -228,6 +228,24 @@ describe('stop-gate (Stop)', () => {
 
   afterEach(() => {
     rmSync(base, { recursive: true, force: true });
+  });
+
+  it('detecta un cambio del mismo tamaño en el mismo segundo que el índice (racy git)', () => {
+    // Lo que pasa en CI cuando se reescribe un fichero justo tras el commit: tamaño y mtime (en
+    // segundos) coinciden con el índice, y git solo lo relee si el índice no es más nuevo.
+    const file = path.join(repo, 'a.ts');
+    const index = path.join(repo, '.git', 'index');
+    const second = Math.floor(Date.now() / 1000) - 60;
+    git('config', 'core.trustctime', 'false');
+    utimesSync(file, second, second);
+    git('add', 'a.ts');
+    utimesSync(index, second, second);
+    expect(stop(0)).toEqual({}); // punto de partida: lo commiteado
+
+    writeFileSync(file, 'export const a = 2;\n');
+    utimesSync(file, second, second);
+    utimesSync(index, second, second);
+    expect(stop(1).decision).toBe('block');
   });
 
   it('con el árbol limpio no ejecuta el gate', () => {

@@ -7,7 +7,7 @@
 //   CLAUDE_HOOKS_STATE_DIR  dónde guardar el estado (por defecto node_modules/.cache/claude-hooks)
 //   CLAUDE_HOOKS_GATE_CMD   comando que sustituye a check.sh (tests)
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const MAX_BLOCKS = 3;
@@ -47,14 +47,21 @@ const git = (args, env) =>
 // Huella = árbol git de la copia de trabajo tal cual (tracked + sin trackear no ignorados), con un
 // índice temporal para no tocar el real. Depende solo del contenido: commitear lo ya verificado no
 // la cambia, y commitear a mitad de turno no esquiva el gate.
+// El índice temporal sale de HEAD (read-tree), no de copiar el real: sin la caché de stat, git lee
+// cada fichero. Copiándolo, la copia era más nueva que sus entradas y un fichero reescrito con el
+// mismo tamaño en el mismo segundo pasaba por no modificado ("racy git"; fallaba en CI).
 function workingTree() {
   mkdirSync(stateDir, { recursive: true });
   const index = path.join(stateDir, `index-${process.pid}`);
-  const realIndex = path.resolve(root, git(['rev-parse', '--git-path', 'index']));
+  const env = { GIT_INDEX_FILE: index };
   try {
-    if (existsSync(realIndex)) copyFileSync(realIndex, index);
-    git(['add', '-A'], { GIT_INDEX_FILE: index });
-    return git(['write-tree'], { GIT_INDEX_FILE: index });
+    try {
+      git(['read-tree', 'HEAD'], env);
+    } catch {
+      git(['read-tree', '--empty'], env); // repo sin commits todavía
+    }
+    git(['add', '-A'], env);
+    return git(['write-tree'], env);
   } finally {
     rmSync(index, { force: true });
   }

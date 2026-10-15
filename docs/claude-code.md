@@ -152,6 +152,10 @@ Así no puede hacerse sin que lo veas.
 - **Cómo detecta cambios el stop-gate.** Usa el árbol git de la copia de trabajo (`git add -A` +
   `git write-tree` con un índice temporal), no `git diff HEAD`. Con el diff, un commit a mitad de
   turno dejaba el árbol limpio y el gate no se ejecutaba.
+- **El índice temporal sale de `git read-tree HEAD`, no de copiar `.git/index`.** La copia es más
+  nueva que sus entradas, así que git se fía de su caché de tamaño y fecha. Un fichero reescrito con
+  el mismo tamaño en el mismo segundo pasaba por no modificado ("racy git"). Fallaba de forma
+  intermitente en CI (Linux) y no se reproduce en Windows.
 
 ## Skills
 
