@@ -40,6 +40,15 @@ Antes de pedir review deben pasar en local `typecheck`, `lint`, `lint:react`, `t
 `full`, solo typecheck, ESLint y los tests de lo que cambia respecto a `main`). Es el script de la
 skill `verify` de Claude Code.
 
+Al trabajar con Claude Code, los hooks de `.claude/settings.json` aplican estas reglas
+automáticamente:
+
+- formatean y lintan cada fichero editado;
+- bloquean comandos destructivos y npm/npx/yarn;
+- impiden cerrar un turno con cambios mientras el modo rápido de `check.sh` esté en rojo.
+
+Qué hace cada uno, por qué existe y qué hacer cuando salta: [`docs/claude-code.md`](./docs/claude-code.md).
+
 ## Despliegue
 
 Pensado para Vercel: `vercel.json` reescribe todas las rutas a `index.html` para que el enrutado

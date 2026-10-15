@@ -19,9 +19,7 @@ Es un proyecto de **portfolio**: el `DevToolsPanel` debe estar siempre visible, 
 - Estado remoto: TanStack Query v5 (caché, retries, isLoading/isError)
 - Estado local/global: Zustand + middleware `persist` (localStorage) — carrito, tema, flags, experimentos, analytics
 - Formularios: react-hook-form + Zod (resolver)
-- Testing unitario/integración: Vitest + Testing Library (jsdom)
-- Mocking de red en tests: MSW
-- Testing E2E: Playwright
+- Testing: Vitest + Testing Library (jsdom), MSW para la red en tests, Playwright para E2E
 - Lint: ESLint + React Doctor
 
 ## Arquitectura — Feature-Sliced Design
@@ -51,12 +49,10 @@ Reglas no negociables:
 - Si no está claro en qué capa encaja algo nuevo (p. ej. si DevTools/Analytics es `feature` o `widget`), preguntar antes de asumir en vez de decidir y seguir — evita refactors posteriores por una mala ubicación inicial.
 - Si un slice necesita de verdad otro slice de **su misma capa**, exponerlo con la notación `@x` de FSD
   (`entities/product/@x/cart.ts`) e importarlo como `@/entities/product/@x/cart`. Nunca con un import normal.
-- Estas reglas están **enforzadas por ESLint** (`no-restricted-imports` en `eslint.config.js`), no son
-  solo documentación: `pnpm lint` falla si se rompen — tanto si el import se escribe con el alias
-  `@/` como con una ruta relativa, y tanto si apunta a una ruta interna del otro slice como a su
-  barrel pelado. El propio enforcement tiene test en `test/fsd-boundaries.test.ts`: si tocas `LAYERS`,
-  `SLICED_LAYERS` o los patrones, ese test es el que dice si la regla sigue mordiendo.
-  Lo que ESLint **no** comprueba: que `@x/<nombre>` lo consuma solo el slice `<nombre>` — eso es convención.
+- Estas reglas están **enforzadas por ESLint** (`no-restricted-imports` en `eslint.config.js`): `pnpm lint`
+  falla con alias `@/` o ruta relativa, a ruta interna o a barrel. Su test es `test/fsd-boundaries.test.ts`
+  (si tocas `LAYERS`, `SLICED_LAYERS` o los patrones, dice si la regla sigue mordiendo). ESLint **no**
+  comprueba que `@x/<nombre>` lo consuma solo el slice `<nombre>`: eso es convención.
 - Dentro de un slice se importa con rutas relativas; el alias `@/` es para cruzar de capa.
 
 Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
@@ -71,9 +67,8 @@ Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
 
 ## Convenciones del proyecto
 
-Cómo se hacen aquí las cosas que se repiten. Solo lo específico de este repo: lo genérico de FSD,
-React o las librerías vive en sus skills y en Context7, no aquí. Cada línea apunta a un ejemplo
-canónico; seguirlo en vez de inventar una variante.
+Cómo se hacen aquí las cosas que se repiten (lo genérico de FSD, React o las librerías vive en sus
+skills y en Context7). Cada línea apunta a un ejemplo canónico: seguirlo en vez de inventar una variante.
 
 **Slices**
 
@@ -126,9 +121,8 @@ el experimento `cta_button_color`.
   actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado.
 - Si has tenido que leer código para averiguar cómo se hace algo que no estaba aquí, añádelo.
 - Una línea por convención con su fichero de ejemplo; nunca código copiado. Lo que deja de usarse se borra.
-- Si la sección pasa de ~60 líneas, mover el detalle a `docs/conventions.md`: este fichero se carga
-  en cada sesión y aquel no. El enlace que quede aquí debe decir cuándo leerlo ("antes de crear un
-  store, query, acción o test, lee `docs/conventions.md`"), no solo "ver `docs/conventions.md`".
+- Este fichero se carga en cada sesión y **no pasa de 200 líneas** (`check.sh` falla si se pasa). Lo que
+  solo importa en un caso concreto va a `docs/`, con un enlace aquí que diga cuándo leerlo.
 
 ## Gotchas
 
@@ -140,12 +134,6 @@ tarea en la que apareció una; una línea con la causa y dónde se ve, no un res
   `tr -d '\r' < f | pnpm exec prettier --stdin-filepath f --check`.
 - `pnpm lint:react` imprime avisos y sale con 0: cuenta el exit code, no que haya avisos.
 - axe a media animación mide contrastes falsos: `expectNoA11yViolations` espera a que acaben (`e2e/a11y.ts`).
-- Las skills de terceros no están duplicadas: viven en `.agents/skills/` (donde instala skills.sh) y
-  `.claude/skills/<x>` son symlinks a ellas, porque Claude Code solo lee `.claude/skills/`. Ambas
-  rutas están en `.gitignore` y se reinstalan con `skills-lock.json`.
-- Una skill propia va como carpeta real en `.claude/skills/<nombre>/` y se versiona añadiendo
-  `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada y, con
-  `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
 
 ## Alcance de testing (obligatorio para toda feature nueva)
 
@@ -165,11 +153,9 @@ pnpm test         # unit/integration (Vitest)
 pnpm e2e          # e2e (Playwright; construye y sirve el build de producción con vite preview)
 ```
 
-La skill `verify` (`.claude/skills/verify/`) los ejecuta con `scripts/check.sh`: en modo rápido
-mientras se itera (`pnpm typecheck` más eslint y `vitest related` sobre lo cambiado respecto a
-main) y con `full` los cinco gates al cerrar; `pnpm e2e` es el más lento porque construye el build
-de producción. Además revisa el diff en busca de tests debilitados y las reglas de este fichero que
-ESLint no cubre.
+La skill `verify` los ejecuta con `.claude/skills/verify/scripts/check.sh`: rápido mientras se itera
+(typecheck, más eslint y `vitest related` de lo cambiado respecto a main) y `full` (los cinco) al
+cerrar. Además revisa el diff en busca de tests debilitados y de reglas que ESLint no cubre.
 
 Gestor de paquetes: **pnpm** (versión fijada en `packageManager` de `package.json`). No usar npm/yarn
 ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
@@ -187,11 +173,25 @@ Loop estándar por feature: planificar → implementar → `/verify` → `/code-
   (y preguntar si no está claro) antes de escribir código.
 - Implementar respetando las capas FSD y las convenciones; `/verify` en modo rápido mientras se itera.
 - `/verify full` antes de commitear o abrir el PR. Nada se da por terminado sin su informe.
-- `/code-review`: no saltarlo aunque el cambio parezca trivial. Incluye comprobar si el diff
-  introduce o cambia una convención y, si es así, que esté reflejada en "Convenciones del proyecto".
+- `/code-review` siempre, aunque el cambio parezca trivial, con nivel según el riesgo: `low` si solo toca
+  docs, tests o config sin lógica; `high` si toca `entities/`, checkout, flags/experimentos/analytics,
+  hooks o el enforcement de ESLint; `medium` el resto. Con `pnpm-lock.yaml` en el diff, pasar como
+  objetivo las rutas con código. Incluye comprobar que una convención nueva o cambiada esté en "Convenciones".
 - Al cerrar, si apareció una trampa o una decisión que costó resolver, se añade a "Gotchas".
+- Hooks de Claude Code (`.claude/settings.json`): antes de cada comando, `bash-guard` frena npm/npx/yarn
+  y git o `rm` destructivos; tras cada edición, `post-edit` formatea y lanza ESLint; al terminar,
+  `stop-gate` exige `check.sh` en verde. Antes de crear o modificar un hook o una skill, lee
+  `docs/claude-code.md`.
 
 ## Convenciones de commit/PR
 
 - Un commit = una unidad de trabajo coherente con el plan de la feature.
 - El mensaje de PR debe enlazar qué parte de `docs/SPEC.md` implementa.
+
+# Compact instructions
+
+Al compactar, conservar: lo que pidió el usuario y las decisiones con su porqué, ficheros tocados,
+estado de los gates (último resultado de `check.sh`), fallos aún abiertos y lo pendiente. Descartar:
+salidas completas de comandos y tests, contenido de ficheros leídos (se pueden releer) e intentos
+fallidos ya resueltos. Un fallo resuelto que no era obvio debe estar ya en "Gotchas"; si no, una
+línea en el resumen para añadirlo.
