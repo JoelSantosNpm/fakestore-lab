@@ -118,7 +118,8 @@ el experimento `cta_button_color`.
 **Mantenimiento (obligatorio al implementar)**
 
 - Al introducir un patrón que otro código deberá repetir, o al cambiar uno de los de aquí, se
-  actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado.
+  actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado,
+  y con `docs/SPEC.md` y `README.md` si el cambio les afecta.
 - Si has tenido que leer código para averiguar cómo se hace algo que no estaba aquí, añádelo.
 - Una línea por convención con su fichero de ejemplo; nunca código copiado. Lo que deja de usarse se borra.
 - Este fichero se carga en cada sesión y **no pasa de 200 líneas** (`check.sh` falla si se pasa). Lo que
@@ -173,8 +174,8 @@ Loop estándar por feature: planificar → implementar → `/verify` → `repo-r
   (y preguntar si no está claro) antes de escribir código.
 - Implementar respetando las capas FSD y las convenciones; `/verify` en modo rápido mientras se itera.
 - `/verify full` antes de commitear o abrir el PR. Nada se da por terminado sin su informe.
-- Subagente `repo-reviewer` tras `/verify`: capas, reutilización, convenciones, tests y SPEC. Sus
-  bloqueantes se corrigen antes de seguir; sus preguntas se le pasan al usuario.
+- Subagente `repo-reviewer` tras `/verify`, con el objetivo y los requisitos (plan o sección de SPEC).
+  Sus bloqueantes se corrigen antes de seguir; sus preguntas se le pasan al usuario.
 - `/code-review` siempre, aunque el cambio parezca trivial, con nivel según el riesgo: `low` si solo toca
   docs, tests o config sin lógica; `high` si toca `entities/`, checkout, flags/experimentos/analytics,
   hooks o el enforcement de ESLint; `medium` el resto. Con `pnpm-lock.yaml` en el diff, pasar como

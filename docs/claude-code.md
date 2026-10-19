@@ -18,7 +18,9 @@ que tiene que atender. Es la diferencia entre poner un cartel de "no pisar el c�
 valla.
 
 Los hooks se declaran en `.claude/settings.json` (versionado, así que aplican a cualquiera que
-trabaje con Claude Code en el repo) y los scripts viven en `.claude/hooks/`.
+trabaje con Claude Code en el repo) y los scripts viven en `.claude/hooks/`. La excepción es
+`reviewer-readonly`, que se declara en el frontmatter del subagente `repo-reviewer` y solo actúa
+sobre él (ver "Subagentes").
 
 ## Dónde actúa cada uno en un turno
 
@@ -176,11 +178,24 @@ Markdown de `.claude/agents/` y carga `AGENTS.md` igual que la sesión principal
 
 ### repo-reviewer — revisión de las reglas propias del repo
 
-**Qué hace.** Lee el diff respecto a `main` (u otro objetivo que se le pase) y lo contrasta con lo
-que solo sabe este proyecto: si cada pieza está en la capa y el segmento FSD correctos, si se ha
-reutilizado lo que ya existe en `shared/`, si se siguen los ejemplos canónicos de "Convenciones",
-si los tests están en el nivel que pide "Alcance de testing" y si el resultado cumple
-`docs/SPEC.md`. Devuelve un informe con bloqueantes, cosas a corregir, sugerencias y preguntas.
+**Qué hace.** Primero comprueba la **conformidad**: convierte los requisitos (plan, issue o
+sección de `docs/SPEC.md`) en una checklist antes de mirar el código, y marca cada punto como
+cumplido, parcial, ausente o no verificable leyendo código. Lista también lo que el diff cambia
+sin que ningún requisito lo pida. Después revisa lo que solo sabe este proyecto: si cada pieza
+está en la capa y el segmento FSD correctos, si se ha reutilizado lo que ya existe en `shared/`,
+si se siguen los ejemplos canónicos de "Convenciones" y si los tests están en el nivel que pide
+"Alcance de testing". Devuelve un informe con bloqueantes, cosas a corregir, sugerencias y
+preguntas.
+
+**Qué hay que pasarle.** El objetivo (rango de commits, rutas o PR) y los requisitos: la ruta
+del plan o la sección de SPEC, más la copia literal de lo acordado en la conversación que no esté
+en ningún fichero. Lo pide su `description`, porque el subagente no ve la conversación. Sin
+requisitos, revisa solo las reglas del repo y lo dice en el informe.
+
+**Skill FSD.** Lleva precargada `feature-sliced-design` para juzgar ubicaciones que `AGENTS.md`
+no resuelve. Si discrepan, manda `AGENTS.md`: la skill desaconseja la capa `widgets` y la UI en
+entities, y aquí las dos son decisión del proyecto. Lo que solo sale de la skill nunca es
+bloqueante.
 
 **Por qué existe.** `/verify` ejecuta los gates y comprueba reglas mecánicas; `/code-review` busca
 bugs. Ninguno juzga si una pieza está bien ubicada o duplica algo que ya existía, que es lo que más
@@ -189,8 +204,26 @@ acaba de escribir el código.
 
 **Cómo se usa.** Es un paso del flujo (`/verify` → `repo-reviewer` → `/code-review`) y Claude lo
 lanza solo al terminar una feature. También a mano: `@agent-repo-reviewer` o "usa el
-repo-reviewer sobre …". Es de solo lectura: no tiene `Write` ni `Edit`, y en Bash solo usa git.
-Corre con Opus y esfuerzo alto, así que tarda más que `/verify` rápido.
+repo-reviewer sobre …". Corre con Opus y esfuerzo alto, así que tarda más que `/verify` rápido.
+
+**Solo lectura de verdad.** No tiene `Write` ni `Edit`, y su Bash pasa por su propio hook,
+`reviewer-readonly` (declarado en el frontmatter del agente, así que solo actúa sobre él). Aprueba
+sin diálogo los git de consulta (`diff`, `log`, `show`, `status`…) y deniega todo lo demás. Así
+no depende de que el modelo respete el prompt y no interrumpe con permisos en mitad de una
+revisión. `bash-guard` sigue actuando por encima.
+
+Como su "sí" se ejecuta sin preguntar, es estricto. Solo acepta caracteres que la shell no
+reinterpreta: nada de comillas, `\`, llaves, comodines, `$`, tuberías ni redirecciones. Así, lo que
+analiza es exactamente lo que recibe git; con comillas, `git diff "--output=x"` escribiría un
+fichero. Además deniega:
+
+- `--output` y `symbolic-ref` con escritura (`-d`, dos argumentos);
+- rutas absolutas, `..`, `~` y `--no-index`: con una ruta fuera del repo, `git diff` lee cualquier
+  fichero del disco y se salta el deny de `Read(.env)`;
+- `-C`, `--git-dir` y `-c`: otro repo u otra config pueden ejecutar comandos (`core.fsmonitor`).
+
+Si amplías la lista de subcomandos u opciones, añade al test el caso de escritura o lectura
+correspondiente.
 
 **Cuando está justificado.** Las "preguntas para el usuario" (p. ej. si algo es widget o feature)
 las decides tú, no Claude. Si un hallazgo no te convence, la regla se discute en `AGENTS.md`, no
@@ -202,6 +235,8 @@ se ignora en silencio.
    referencia de campos está en la [documentación de subagentes](https://code.claude.com/docs/en/sub-agents).
 2. Referenciar las secciones de `AGENTS.md` en vez de copiarlas: el subagente ya las carga, y una
    copia se desincroniza.
+   Un hook que solo debe afectar al subagente se declara en su frontmatter (`hooks`), con el
+   script en `.claude/hooks/` y su test como cualquier otro (ver "Añadir o cambiar un hook").
 3. Abrir una sesión nueva (los subagentes se cargan al arrancar) y comprobar que `@agent-<nombre>`
    autocompleta.
 4. Actualizar este documento y, si es un paso del flujo, "Flujo de trabajo" en `AGENTS.md`.
@@ -214,7 +249,8 @@ se ignora en silencio.
 2. Test de caja negra en `test/claude-hooks.test.ts`: lanzar el script con un payload y comprobar su
    salida. El modo rápido de `check.sh` los ejecuta en cuanto cambia algo en `.claude/hooks/`, y
    ESLint lintea los scripts (bloque `.claude/hooks/**/*.mjs` de `eslint.config.js`).
-3. Registrarlo en `.claude/settings.json`.
+3. Registrarlo en `.claude/settings.json`. Si solo debe afectar a un subagente, en el `hooks` de
+   su frontmatter: en `settings.json` actuaría sobre todas las sesiones.
 4. Abrir una sesión nueva de Claude Code (los hooks se cargan al arrancar) y comprobar con `/hooks`
    que aparece.
 5. Actualizar este documento.

@@ -139,6 +139,75 @@ describe('bash-guard (PreToolUse)', () => {
   });
 });
 
+describe('reviewer-readonly (PreToolUse del subagente repo-reviewer)', () => {
+  const decide = (command: string) =>
+    runHook('reviewer-readonly.mjs', { tool_name: 'Bash', tool_input: { command } }, {})
+      .hookSpecificOutput?.permissionDecision;
+
+  it.each([
+    ['git diff abc123'],
+    ['git diff HEAD -- src'],
+    ['git status --short'],
+    ['git log --oneline -5'],
+    ['git log --format=%h%x09%an%x09%s HEAD~3..HEAD'],
+    ['git show 5db7fd2:src/entities/order/model/schema.ts'],
+    ['git merge-base HEAD origin/main'],
+    ['git rev-parse --abbrev-ref HEAD'],
+    ['git ls-files --others --exclude-standard'],
+    ['git symbolic-ref refs/remotes/origin/HEAD'],
+    ['git symbolic-ref --short refs/remotes/origin/HEAD'],
+    ['git diff --output-indicator-new=+ HEAD'],
+    ['git --no-pager log -3'],
+    ['git diff @{upstream}...HEAD'],
+    ['git log -1 HEAD@{1}'],
+    ['git diff main..HEAD -- src'],
+    ['git log -- docs/guía.md'],
+  ])('aprueba `%s`', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
+  it.each([
+    ['git commit -m wip'],
+    ['git checkout main'],
+    ['git stash'],
+    ['git -c core.pager=less diff'],
+    ['git diff --output=diff.txt'],
+    ['git log --output diff.txt'],
+    // La shell quita comillas y `\` y expande llaves: el hook vería otra cosa que git
+    ['git diff "--output=src/main.tsx"'],
+    ['git diff \\--output=x'],
+    ["git diff --'output'=x"],
+    ['git symbolic-ref {HEAD,refs/heads/x}'],
+    ['git diff HEAD -- src/*.ts'],
+    ['git show ~/secreto'],
+    ['git symbolic-ref HEAD refs/heads/main'],
+    ['git symbolic-ref --delete refs/remotes/origin/HEAD'],
+    ['git symbolic-ref -d HEAD'],
+    ['git -c core.pager=sh diff'],
+    ['git --git-dir=/otro/.git log'],
+    ['git -C src diff HEAD'],
+    ['git -C /c/Users/otro log -1'],
+    // Leer fuera del repo: git diff pasa a --no-index y saltaría el deny de Read(.env)
+    ['git diff --no-index /dev/null .env'],
+    ['git diff /dev/null .env'],
+    ['git diff C:/Users/otro/.ssh/id_rsa .env'],
+    ['git log -- ../fuera'],
+    ['git show HEAD x=~/a'],
+    ['git diff {a,b}'],
+    ['git diff $(git merge-base HEAD origin/main)'],
+    ['git log | head'],
+    ['git status && git log'],
+    ['git diff > cambios.patch'],
+    ['git show HEAD\nrm -rf src'],
+    ['pnpm test'],
+    ['cat src/main.tsx'],
+    ['rm -rf src'],
+    [''],
+  ])('deniega `%s`', (command) => {
+    expect(decide(command)).toBe('deny');
+  });
+});
+
 describe('post-edit (PostToolUse)', () => {
   const dir = path.join(root, 'src/entities/cart/model');
   const created: string[] = [];
