@@ -124,7 +124,7 @@ Tras 3 intentos el hook le deja parar. Para forzar que el gate se repita, borra
   cambia `pnpm`).
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
   `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `.claude/settings.json`,
-  `.claude/hooks/`, la skill `verify` y `.github/workflows/`.
+  `.claude/hooks/`, la skill `verify`, los subagentes de `.claude/agents/` y `.github/workflows/`.
 
 **Por qué.** Cuando algo no pasa, el atajo tentador es aflojar la regla en vez de arreglar el código.
 Así no puede hacerse sin que lo veas.
@@ -167,6 +167,44 @@ Así no puede hacerse sin que lo veas.
 - **Propias** (como `verify`): carpeta real en `.claude/skills/<nombre>/`, versionada añadiendo
   `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada y, con
   `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
+
+## Subagentes
+
+Un **subagente** es otra instancia de Claude con su propio prompt, herramientas y modelo, a la que la
+sesión principal le encarga una tarea y de la que solo recibe el resultado. Se declara en un
+Markdown de `.claude/agents/` y carga `AGENTS.md` igual que la sesión principal.
+
+### repo-reviewer — revisión de las reglas propias del repo
+
+**Qué hace.** Lee el diff respecto a `main` (u otro objetivo que se le pase) y lo contrasta con lo
+que solo sabe este proyecto: si cada pieza está en la capa y el segmento FSD correctos, si se ha
+reutilizado lo que ya existe en `shared/`, si se siguen los ejemplos canónicos de "Convenciones",
+si los tests están en el nivel que pide "Alcance de testing" y si el resultado cumple
+`docs/SPEC.md`. Devuelve un informe con bloqueantes, cosas a corregir, sugerencias y preguntas.
+
+**Por qué existe.** `/verify` ejecuta los gates y comprueba reglas mecánicas; `/code-review` busca
+bugs. Ninguno juzga si una pieza está bien ubicada o duplica algo que ya existía, que es lo que más
+refactors posteriores provoca. Corre aparte para revisar con contexto limpio, sin el sesgo de quien
+acaba de escribir el código.
+
+**Cómo se usa.** Es un paso del flujo (`/verify` → `repo-reviewer` → `/code-review`) y Claude lo
+lanza solo al terminar una feature. También a mano: `@agent-repo-reviewer` o "usa el
+repo-reviewer sobre …". Es de solo lectura: no tiene `Write` ni `Edit`, y en Bash solo usa git.
+Corre con Opus y esfuerzo alto, así que tarda más que `/verify` rápido.
+
+**Cuando está justificado.** Las "preguntas para el usuario" (p. ej. si algo es widget o feature)
+las decides tú, no Claude. Si un hallazgo no te convence, la regla se discute en `AGENTS.md`, no
+se ignora en silencio.
+
+## Añadir o cambiar un subagente
+
+1. Markdown en `.claude/agents/<nombre>.md` con frontmatter (`name`, `description`, `tools`…). La
+   referencia de campos está en la [documentación de subagentes](https://code.claude.com/docs/en/sub-agents).
+2. Referenciar las secciones de `AGENTS.md` en vez de copiarlas: el subagente ya las carga, y una
+   copia se desincroniza.
+3. Abrir una sesión nueva (los subagentes se cargan al arrancar) y comprobar que `@agent-<nombre>`
+   autocompleta.
+4. Actualizar este documento y, si es un paso del flujo, "Flujo de trabajo" en `AGENTS.md`.
 
 ## Añadir o cambiar un hook
 

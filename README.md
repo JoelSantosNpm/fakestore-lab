@@ -47,6 +47,9 @@ automáticamente:
 - bloquean comandos destructivos y npm/npx/yarn;
 - impiden cerrar un turno con cambios mientras el modo rápido de `check.sh` esté en rojo.
 
+Además, el subagente `repo-reviewer` (`.claude/agents/`) revisa cada feature contra las reglas
+propias del repo: capas FSD, reutilización, convenciones, nivel de los tests y `docs/SPEC.md`.
+
 Qué hace cada uno, por qué existe y qué hacer cuando salta: [`docs/claude-code.md`](./docs/claude-code.md).
 
 ## Despliegue

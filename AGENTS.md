@@ -167,12 +167,14 @@ CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integr
 
 ## Flujo de trabajo
 
-Loop estándar por feature: planificar → implementar → `/verify` → `/code-review` → commit/PR.
+Loop estándar por feature: planificar → implementar → `/verify` → `repo-reviewer` → `/code-review` → commit/PR.
 
 - Planificar: `docs/SPEC.md` es la fuente del requisito funcional. Decidir en qué capa va cada pieza
   (y preguntar si no está claro) antes de escribir código.
 - Implementar respetando las capas FSD y las convenciones; `/verify` en modo rápido mientras se itera.
 - `/verify full` antes de commitear o abrir el PR. Nada se da por terminado sin su informe.
+- Subagente `repo-reviewer` tras `/verify`: capas, reutilización, convenciones, tests y SPEC. Sus
+  bloqueantes se corrigen antes de seguir; sus preguntas se le pasan al usuario.
 - `/code-review` siempre, aunque el cambio parezca trivial, con nivel según el riesgo: `low` si solo toca
   docs, tests o config sin lógica; `high` si toca `entities/`, checkout, flags/experimentos/analytics,
   hooks o el enforcement de ESLint; `medium` el resto. Con `pnpm-lock.yaml` en el diff, pasar como
@@ -180,8 +182,8 @@ Loop estándar por feature: planificar → implementar → `/verify` → `/code-
 - Al cerrar, si apareció una trampa o una decisión que costó resolver, se añade a "Gotchas".
 - Hooks de Claude Code (`.claude/settings.json`): antes de cada comando, `bash-guard` frena npm/npx/yarn
   y git o `rm` destructivos; tras cada edición, `post-edit` formatea y lanza ESLint; al terminar,
-  `stop-gate` exige `check.sh` en verde. Antes de crear o modificar un hook o una skill, lee
-  `docs/claude-code.md`.
+  `stop-gate` exige `check.sh` en verde. Antes de crear o modificar un hook, una skill o un
+  subagente, lee `docs/claude-code.md`.
 
 ## Convenciones de commit/PR
 
