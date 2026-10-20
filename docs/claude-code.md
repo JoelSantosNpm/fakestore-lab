@@ -220,6 +220,11 @@ fichero. Además deniega:
 - `--output` y `symbolic-ref` con escritura (`-d`, dos argumentos);
 - rutas absolutas, `..`, `~` y `--no-index`: con una ruta fuera del repo, `git diff` lee cualquier
   fichero del disco y se salta el deny de `Read(.env)`;
+- las opciones que abren el fichero que reciben (`-O`/`--orderfile`, `-X`/`--exclude-from`,
+  `--exclude-per-directory`, `--resolve-git-dir`): con uno de fuera, o con `.env`, su contenido se
+  filtra en el orden, la lista o el error de la salida. Cualquier grupo de opciones cortas con `O` o
+  `X` se deniega (`-RO…`, `-uoiX…`), porque qué letra toma valor depende del subcomando: un valor
+  con esas letras va aparte (`-S Orden`) y el dirstat, como `--dirstat`;
 - `-C`, `--git-dir` y `-c`: otro repo u otra config pueden ejecutar comandos (`core.fsmonitor`).
 
 Si amplías la lista de subcomandos u opciones, añade al test el caso de escritura o lectura

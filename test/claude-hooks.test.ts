@@ -162,6 +162,20 @@ describe('reviewer-readonly (PreToolUse del subagente repo-reviewer)', () => {
     ['git log -1 HEAD@{1}'],
     ['git diff main..HEAD -- src'],
     ['git log -- docs/guía.md'],
+    ['git diff -U5 --stat=100 HEAD'],
+    // Valores que parecen rutas pero son texto o rangos; un valor con O, como argumento aparte
+    ['git log -S/products --oneline -1'],
+    ['git log -L/judge/,+2:src/main.tsx -1'],
+    ['git log --grep=/fix -1'],
+    ['git log -S Orden -1'],
+    ['git diff --dirstat HEAD'],
+    // Largas cuyo nombre empieza como uno de los que leen un fichero
+    ['git ls-files -o --exclude=node_modules'],
+    ['git ls-files -o --exclude-standard'],
+    ['git log --all --exclude=refs/stash -1'],
+    // Tras `--` son rutas, no opciones
+    ['git log -- -Old.md'],
+    ['git log -L :Orden:src/main.tsx -1'],
   ])('aprueba `%s`', (command) => {
     expect(decide(command)).toBe('allow');
   });
@@ -192,6 +206,25 @@ describe('reviewer-readonly (PreToolUse del subagente repo-reviewer)', () => {
     ['git diff /dev/null .env'],
     ['git diff C:/Users/otro/.ssh/id_rsa .env'],
     ['git log -- ../fuera'],
+    // Opciones que abren un fichero: agrupadas, abreviadas (ls-files) o con .env del propio repo
+    ['git diff -O/c/Users/otro/.env HEAD'],
+    ['git diff -O /c/Users/otro/.env HEAD'],
+    ['git diff -RO/c/Users/otro/.env HEAD'],
+    ['git diff -pO../fuera HEAD'],
+    ['git diff -uO.env HEAD'],
+    ['git diff -O.env HEAD'],
+    ['git diff --orderfile=/c/Users/otro/.env HEAD'],
+    ['git diff --orderfile .env HEAD'],
+    ['git ls-files -oiX/c/x'],
+    ['git ls-files -uoiX.env'],
+    ['git ls-files -oi -X .env'],
+    ['git ls-files -oi --exclude-from=.env'],
+    ['git ls-files -oi --exclude-f=.env'],
+    ['git ls-files --exclude-per-directory=.env'],
+    ['git ls-files -oi --exclude-pe=.env'],
+    ['git ls-files -oi --exclude-from .env'],
+    ['git diff --no-index .env src/main.tsx'],
+    ['git rev-parse --resolve-git-dir .env'],
     ['git show HEAD x=~/a'],
     ['git diff {a,b}'],
     ['git diff $(git merge-base HEAD origin/main)'],
