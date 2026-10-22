@@ -45,14 +45,15 @@ Reglas no negociables:
 
 - Una capa solo puede importar de capas inferiores, nunca de superiores ni de su misma capa entre slices distintos.
 - Cada slice expone su API pública solo vía `index.ts`; prohibido importar de rutas internas de otro slice.
-- Antes de crear un componente/hook nuevo, comprobar si ya existe en `shared` o en la capa correspondiente — no duplicar.
+- Antes de crear un componente, hook, función o constante nuevos, comprobar si ya existe en `shared` o en la capa correspondiente — no duplicar.
+- Los eventos de analytics solo los emiten los emisores de la tabla de "Convenciones"; las entities nunca emiten.
 - Si no está claro en qué capa encaja algo nuevo (p. ej. si DevTools/Analytics es `feature` o `widget`), preguntar antes de asumir en vez de decidir y seguir — evita refactors posteriores por una mala ubicación inicial.
 - Si un slice necesita de verdad otro slice de **su misma capa**, exponerlo con la notación `@x` de FSD
   (`entities/product/@x/cart.ts`) e importarlo como `@/entities/product/@x/cart`. Nunca con un import normal.
-- Estas reglas están **enforzadas por ESLint** (`no-restricted-imports` en `eslint.config.js`): `pnpm lint`
-  falla con alias `@/` o ruta relativa, a ruta interna o a barrel. Su test es `test/fsd-boundaries.test.ts`
-  (si tocas `LAYERS`, `SLICED_LAYERS` o los patrones, dice si la regla sigue mordiendo). ESLint **no**
-  comprueba que `@x/<nombre>` lo consuma solo el slice `<nombre>`: eso es convención.
+- Las reglas de capas, `index.ts`, `@x` y rutas relativas están **enforzadas por ESLint** (`no-restricted-imports`
+  en `eslint.config.js`): `pnpm lint` falla con alias `@/` o ruta relativa, a ruta interna o a barrel. Su test es
+  `test/fsd-boundaries.test.ts` (si tocas `LAYERS`, `SLICED_LAYERS` o los patrones, dice si la regla sigue
+  mordiendo). ESLint **no** comprueba que `@x/<nombre>` lo consuma solo el slice `<nombre>`: eso es convención.
 - Dentro de un slice se importa con rutas relativas; el alias `@/` es para cruzar de capa.
 
 Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
@@ -88,7 +89,7 @@ skills y en Context7). Cada línea apunta a un ejemplo canónico: seguirlo en ve
   que usa `getState()`, no un hook. Ejemplo: `features/add-to-cart/model/actions.ts`.
 - Toasts con `sileo` desde `features/*/model`; el `<Toaster>` está en `app/providers.tsx`.
 
-**Analytics** — `useAnalyticsStore.getState().track(type, payload)`; las entities nunca emiten.
+**Analytics** — `useAnalyticsStore.getState().track(type, payload)`.
 
 | Evento                | Emisor                 | Payload                           |
 | --------------------- | ---------------------- | --------------------------------- |
@@ -101,8 +102,7 @@ skills y en Context7). Cada línea apunta a un ejemplo canónico: seguirlo en ve
 | `checkout_completed`  | `features/checkout`    | `{ flow, itemCount, total }`      |
 | `flag_changed`        | `features/toggle-flag` | `{ flag, value }` ¹               |
 
-¹ `value` es `boolean` al cambiar un flag y el nombre de la variante (`string`) al forzar o reasignar
-el experimento `cta_button_color`.
+¹ `value`: `boolean` al cambiar un flag; nombre de la variante (`string`) al forzar o reasignar `cta_button_color`.
 
 **Tests**
 
@@ -140,7 +140,7 @@ tarea en la que apareció una; una línea con la causa y dónde se ve, no un res
 
 - **`entities/` (schemas Zod):** test unitario por schema — casos válidos e inválidos (parse/safeParse).
 - **`features/` (lógica de negocio, stores de Zustand, hooks):** test unitario de la lógica aislada de la UI.
-- **`widgets/` con lógica de estado propia (ProductGrid, CartSheet, DevToolsPanel):** test de integración con Testing Library — interacción de usuario y estado resultante, no snapshots vacíos.
+- **`widgets/` con lógica de estado propia (p. ej. ProductGrid, CartSheet, DevToolsPanel):** test de integración con Testing Library — interacción de usuario y estado resultante, no snapshots vacíos.
 - **Flujos críticos completos:** test E2E con Playwright — como mínimo: filtrar/ordenar catálogo → añadir al carrito → completar checkout tradicional, y el flujo de checkout express (`express_checkout_flow === true`).
 - No se considera "hecho" un PR que añade lógica nueva sin su test correspondiente en el nivel que le toca, aunque `vitest run` pase en verde (un pase en verde sin tests nuevos no cuenta como cobertura).
 
@@ -158,8 +158,7 @@ La skill `verify` los ejecuta con `.claude/skills/verify/scripts/check.sh`: ráp
 (typecheck, más eslint y `vitest related` de lo cambiado respecto a main) y `full` (los cinco) al
 cerrar. Además revisa el diff en busca de tests debilitados y de reglas que ESLint no cubre.
 
-Gestor de paquetes: **pnpm** (versión fijada en `packageManager` de `package.json`). No usar npm/yarn
-ni commitear `package-lock.json`; el lockfile es `pnpm-lock.yaml`.
+Gestor de paquetes: **pnpm** (versión en `packageManager`); nunca npm/yarn ni commitear `package-lock.json`: el lockfile es `pnpm-lock.yaml`.
 
 Los E2E corren con la API mockeada (`e2e/catalog-mock.ts`) y pasan axe (`@axe-core/playwright`) en los
 flujos críticos: una violación de accesibilidad rompe `pnpm e2e`.
@@ -168,23 +167,24 @@ CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integr
 
 ## Flujo de trabajo
 
-Loop estándar por feature: planificar → implementar → `/verify` → `repo-reviewer` → `/code-review` → commit/PR.
+Loop estándar por feature: planificar → implementar → `/verify` → `repo-reviewer` → `/code-review` → `/verify full` → commit/PR.
 
-- Planificar: `docs/SPEC.md` es la fuente del requisito funcional. Decidir en qué capa va cada pieza
-  (y preguntar si no está claro) antes de escribir código.
-- Implementar respetando las capas FSD y las convenciones; `/verify` en modo rápido mientras se itera.
-- `/verify full` antes de commitear o abrir el PR. Nada se da por terminado sin su informe.
+- Planificar: `docs/SPEC.md` es la fuente del requisito funcional; el plan concreta qué parte cubre cada
+  tarea. Decidir en qué capa va cada pieza (y preguntar si no está claro) antes de escribir código.
+- Implementar respetando las capas FSD y las convenciones; `/verify` rápido al iterar y tras cada corrección.
 - Subagente `repo-reviewer` tras `/verify`, con el objetivo y los requisitos (plan o sección de SPEC).
-  Sus bloqueantes se corrigen antes de seguir; sus preguntas se le pasan al usuario.
+  Si "Preguntas para el usuario" no está vacía o hay un "alinear uno de los dos", parar y preguntar antes
+  de corregir: esas decisiones no se toman solas. Si no, corregir todo "Bloqueantes" y "A corregir", pasar
+  `/verify` y relanzarlo hasta OK. Si tras dos rondas sigue en CAMBIOS, o discrepas de un hallazgo, parar y consultar.
 - `/code-review` siempre, aunque el cambio parezca trivial, con nivel según el riesgo: `low` si solo toca
   docs, tests o config sin lógica; `high` si toca `entities/`, checkout, flags/experimentos/analytics,
   hooks o el enforcement de ESLint; `medium` el resto. Con `pnpm-lock.yaml` en el diff, pasar como
   objetivo las rutas con código. Incluye comprobar que una convención nueva o cambiada esté en "Convenciones".
+- `/verify full` al cerrar, antes del commit o PR, y cuando `check.sh` lo pida; se repite tras corregir un fallo. Nada se da por terminado sin su informe.
 - Al cerrar, si apareció una trampa o una decisión que costó resolver, se añade a "Gotchas".
-- Hooks de Claude Code (`.claude/settings.json`): antes de cada comando, `bash-guard` frena npm/npx/yarn
-  y git o `rm` destructivos; tras cada edición, `post-edit` formatea y lanza ESLint; al terminar,
-  `stop-gate` exige `check.sh` en verde. Antes de crear o modificar un hook, una skill o un
-  subagente, lee `docs/claude-code.md`.
+- Hooks (`.claude/settings.json`): `bash-guard` frena npm/npx/yarn y git o `rm` destructivos; `post-edit`
+  formatea y lanza ESLint tras cada edición; `stop-gate` exige `check.sh` en verde al terminar. Antes
+  de crear o modificar un hook, una skill o un subagente, lee `docs/claude-code.md`.
 
 ## Convenciones de commit/PR
 

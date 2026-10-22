@@ -50,34 +50,37 @@ impiden tocar ciertos ficheros.
 **Qué hace.** Lee el comando que Claude va a ejecutar (en Bash o PowerShell) y decide si lo deniega,
 te pide confirmación o lo deja pasar:
 
-| Deniega                                                     | Pide confirmación                                                                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `npm`, `npx`, `yarn` (el repo usa pnpm)                     | `git push` o `git commit` estando en `main`                                                |
-| Force push a `main`, o a cualquier rama sin `--with-lease`  | `git reset --hard`, `git clean -f`, `git checkout/restore <ruta>`                          |
-| `--no-verify`, `--no-gpg-sign` y similares                  | `git branch -D`, `git stash drop/clear`                                                    |
-| `rm -rf` de `.`, `src`, `.git` o fuera del repo (`/`, `~`…) | Otro borrado recursivo, también en el temporal del sistema (salvo `node_modules`, `dist`…) |
+| Deniega                                                                      | Pide confirmación                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `npm`, `npx`, `yarn` (el repo usa pnpm)                                      | `git push` a `main` desde cualquier rama, o sin destino (o a `HEAD`) estando en `main`     |
+| Force push a `main` (también con `--force-with-lease`) o borrarla del remoto | `git commit` estando en `main`                                                             |
+| Force push a otra rama sin `--force-with-lease`                              | `git reset --hard`, `git clean -f`, `git checkout/restore <ruta>`, `git switch -f`         |
+| `--no-verify`, `--no-gpg-sign` y similares                                   | `git branch -D`, `git stash drop/clear`                                                    |
+| `rm -rf` de `.`, `*`, `.*`, `src`, `.git` o fuera del repo (`/`, `~`…)       | Otro borrado recursivo, también en el temporal del sistema (salvo `node_modules`, `dist`…) |
 
-Analiza también lo que va encadenado (`cd x && npm i`) o envuelto (`bash -c "…"`), y no se confunde
-con lo que va dentro de un mensaje de commit.
+Donde dice `main`, vale igual para `master`. Analiza también lo que va encadenado (`cd x && npm i`)
+o envuelto (`bash -c "…"`), y no se confunde con lo que va dentro de un mensaje de commit.
 
 **Por qué existe.** Un agente con acceso a la terminal puede borrar trabajo sin commitear, reescribir
 la historia de `main` o generar un `package-lock.json` que desincroniza las dependencias. Son errores
 caros y, a veces, irreversibles. Las reglas de pnpm y de no saltarse hooks ya estaban en `AGENTS.md`;
 aquí se hacen cumplir.
 
-**Qué verás.** Si deniega, Claude recibe el motivo con la alternativa (por ejemplo, "usa
+**Qué verás.** Si deniega, Claude recibe el motivo y, si la hay, la alternativa (por ejemplo, "usa
 `pnpm dlx <paquete>` en lugar de npx") y normalmente se corrige solo. Si pide confirmación, te sale
 el diálogo de permisos con el motivo.
 
-**Cuando está justificado.** Lo que "pide confirmación" se aprueba en ese diálogo. Lo denegado tiene
-siempre una alternativa: `--force-with-lease` en vez de `--force`, `pnpm` en vez de `npm`. Si de
+**Cuando está justificado.** Lo que "pide confirmación" se aprueba en ese diálogo. Casi todo lo
+denegado tiene alternativa: `--force-with-lease` en vez de `--force`, `pnpm` en vez de `npm`. El
+force push o el borrado de `main` y el `rm -rf` de una ruta crítica no la tienen, a propósito. Si de
 verdad necesitas lo denegado, ejecútalo tú en tu terminal.
 
 ## post-edit — después de cada edición
 
-**Qué hace.** Cada vez que Claude escribe o edita un `.ts`, `.tsx`, `.css` o `.md`, le pasa Prettier
-(formato) y, si es código, ESLint. Si ESLint encuentra un error, se lo devuelve a Claude en ese mismo
-momento.
+**Qué hace.** Cada vez que Claude escribe o edita un fichero del repo, le pasa Prettier (formato) si
+es `.ts`, `.tsx`, `.css` o `.md`, y ESLint si es código (`.ts`, `.tsx`, `.js`, `.mjs`, `.cjs`). Si
+ESLint encuentra un error, o un aviso (corre con `--max-warnings 0`), se lo devuelve a Claude en ese
+mismo momento.
 
 **Por qué existe.** ESLint incluye el enforcement de las capas de Feature-Sliced Design: un import a
 una capa superior o a la ruta interna de otro slice es un error. Sin este hook, ese error aparecería
@@ -95,7 +98,8 @@ recibe con la salida de ESLint y lo corrige en el siguiente paso. Tarda unos 3 s
 **Qué hace.** Cuando Claude va a dar el turno por terminado, ejecuta el modo rápido de los quality
 gates (`bash .claude/skills/verify/scripts/check.sh`: typecheck, más ESLint y los tests de lo que ha
 cambiado respecto a `main`). Si fallan, no le deja terminar y le devuelve el error para que lo
-arregle. Antes avisa de ficheros basura sin trackear (`package-lock.json`, `*.orig`, `scratch.ts`…).
+arregle. Antes, si hay ficheros basura sin trackear (`package-lock.json`, `*.orig`, `scratch.ts`…),
+bloquea una vez para que Claude los borre o explique por qué se quedan.
 
 **Por qué existe.** Es el fallo más habitual de un agente: decir "listo" con los tests en rojo, o
 con un error de tipos en un fichero que no ha vuelto a mirar. La skill `verify` ya lo comprobaba,
@@ -105,31 +109,50 @@ pero había que acordarse de invocarla.
 
 - Solo se ejecuta si Claude ha cambiado algo en este turno (compara con una foto del repo tomada al
   recibir tu mensaje) y el código no es el mismo que ya pasó. Un turno de solo preguntas no ejecuta
-  nada, aunque tengas trabajo tuyo a medias en rojo; uno que solo toca documentación (`.md`),
-  tampoco.
-- Bloquea como mucho 3 veces por turno. Si sigue en rojo, deja terminar y te avisa con un mensaje,
-  para no entrar en un bucle con un fallo que necesita tu decisión.
-- Si los tests fallaron 2 o más veces antes de pasar, le pide a Claude una sola vez que valore anotar
-  la causa en "Gotchas" de `AGENTS.md`. Es el momento en que mejor la conoce; después, al compactar
-  la conversación, ese detalle se pierde.
+  nada, aunque tengas trabajo tuyo a medias en rojo. Si desde la última vez que pasó solo ha
+  cambiado documentación (`.md`), tampoco; pero si hay código sin verificar (también el tuyo), un
+  turno que solo toque `.md` sí lo ejecuta.
+- Bloquea como mucho 3 veces por turno, contando el aviso de ficheros basura. Si sigue en rojo, deja
+  terminar y te avisa con un mensaje, para no entrar en un bucle con un fallo que necesita tu
+  decisión.
+- Si el gate falló 2 o más veces en el turno antes de pasar, le pide a Claude una sola vez (con un
+  bloqueo más, fuera de esos 3) que valore anotar la causa en "Gotchas" de `AGENTS.md`. Es el
+  momento en que mejor la conoce; después, al compactar la conversación, ese detalle se pierde.
 
 **Qué verás.** Si todo pasa, nada (la primera vez tarda unos 35 s). Si falla, verás que Claude
 sigue trabajando tras un mensaje `[stop-gate · intento 1/3]`.
 
 **Cuando está justificado.** Si quieres parar con el código en rojo a propósito, díselo a Claude.
-Tras 3 intentos el hook le deja parar. Para forzar que el gate se repita, borra
-`node_modules/.cache/claude-hooks/stop-gate.json`.
+Tras 3 intentos el hook le deja parar. El gate no se repite sobre un árbol que ya pasó o con el que
+ya se rindió, aunque haya cambiado algo que git no ve (como `node_modules`); para comprobarlo de
+nuevo, ejecuta `bash .claude/skills/verify/scripts/check.sh` o pide `/verify`. Borrar
+`node_modules/.cache/claude-hooks/stop-gate.json` no basta: tu siguiente mensaje vuelve a tomar la
+foto y, si Claude no cambia nada en el turno, el gate no corre.
 
 ## permissions — ficheros protegidos
 
-- **Denegado:** leer o editar `.env` y `.env.*` (secretos) y editar `pnpm-lock.yaml` a mano (solo lo
-  cambia `pnpm`).
+- **Denegado:** leer o editar cualquier `.env` o `.env.*` del repo, en cualquier carpeta (secretos;
+  también un futuro `.env.example`), y editar `pnpm-lock.yaml` a mano (solo lo cambia `pnpm`).
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
   `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `.claude/settings.json`,
   `.claude/hooks/`, la skill `verify`, los subagentes de `.claude/agents/` y `.github/workflows/`.
 
 **Por qué.** Cuando algo no pasa, el atajo tentador es aflojar la regla en vez de arreglar el código.
 Así no puede hacerse sin que lo veas.
+
+**Cómo se escriben.** En el `settings.json` del proyecto, una `/` inicial ancla la regla al
+directorio donde arranca la sesión (no a `.claude/`), y `**` baja a cualquier nivel: abriendo
+Claude Code en la raíz, `Read(/**/.env)` cubre `.env` y `e2e/.env`, y `Read(/.env)` solo el de la
+raíz. En una sesión abierta en un subdirectorio o en un worktree, la regla parte de ese
+directorio y el `.env` de la raíz del repo no queda cubierto. Las reglas `Edit` cubren también
+`Write`, y las `Read`, `Grep` y `Glob` (que dejan el fichero fuera de los resultados). La
+referencia es la [documentación de permisos](https://code.claude.com/docs/en/permissions).
+
+**Hasta dónde llegan.** Además de las herramientas de ficheros, bloquean los comandos de shell que
+Claude Code reconoce y que nombran el fichero (`cat .env`, una redirección `> .env`). No bloquean un comando que lee sin nombrarlo (`grep -r PATRÓN .` devuelve el contenido
+de los `.env`) ni un proceso que abre el fichero por su cuenta (`node -e "…readFileSync('.env')"`,
+un script). Para eso hace falta el [sandbox](https://code.claude.com/docs/en/sandboxing) de Claude
+Code, que el repo no activa.
 
 ## Qué no hacen
 
@@ -184,13 +207,28 @@ cumplido, parcial, ausente o no verificable leyendo código. Lista también lo q
 sin que ningún requisito lo pida. Después revisa lo que solo sabe este proyecto: si cada pieza
 está en la capa y el segmento FSD correctos, si se ha reutilizado lo que ya existe en `shared/`,
 si se siguen los ejemplos canónicos de "Convenciones" y si los tests están en el nivel que pide
-"Alcance de testing". Devuelve un informe con bloqueantes, cosas a corregir, sugerencias y
-preguntas.
+"Alcance de testing". Devuelve un informe con bloqueantes, cosas a corregir, sugerencias,
+preguntas y lo que no puede verificar leyendo código (comportamiento visual o en ejecución), que
+es informativo y no bloquea. "Bloqueantes" y "A corregir" son la lista completa de lo que hay que tocar: un
+requisito ausente o parcial y una contradicción con la spec se repiten ahí como una línea que
+remite a su sección. Solo da OK si las dos están vacías; las sugerencias no cuentan.
 
-**Qué hay que pasarle.** El objetivo (rango de commits, rutas o PR) y los requisitos: la ruta
-del plan o la sección de SPEC, más la copia literal de lo acordado en la conversación que no esté
-en ningún fichero. Lo pide su `description`, porque el subagente no ve la conversación. Sin
-requisitos, revisa solo las reglas del repo y lo dice en el informe.
+**Qué hay que pasarle.** El objetivo (rango de commits o rutas; de un PR, el rango de su rama,
+porque no accede a GitHub) y los requisitos: la ruta del plan o la sección de SPEC, más la copia
+literal de lo acordado en la conversación que no esté en ningún fichero. Si la tarea solo cubre
+parte de una sección de SPEC, hay que decir qué parte. Lo pide su `description`, porque el
+subagente no ve la conversación.
+
+**Solo lo que es de esta tarea.** Si la única fuente es una sección de SPEC, lo que el diff no
+aborda en absoluto no cuenta como ausente: sale en "No abordado en este cambio", informativo y sin
+bloquear, porque puede ser trabajo de otra tarea. Con un plan o criterios explícitos, lo que falta
+sí es ausente.
+
+**Sin requisitos** no evalúa si falta algo (no hay contra qué) y lo dice en el informe. Lo que sí
+revisa siempre es la **consistencia con la spec**: si lo que implementa el diff (copy, estados,
+flujos) contradice lo que describe `docs/SPEC.md`. Lo que la spec describe y el diff no toca no
+es contradicción. Una contradicción impide el OK. Si no está claro si falla el código o la spec
+está desactualizada, pregunta cuál manda.
 
 **Skill FSD.** Lleva precargada `feature-sliced-design` para juzgar ubicaciones que `AGENTS.md`
 no resuelve. Si discrepan, manda `AGENTS.md`: la skill desaconseja la capa `widgets` y la UI en
@@ -202,9 +240,10 @@ bugs. Ninguno juzga si una pieza está bien ubicada o duplica algo que ya exist�
 refactors posteriores provoca. Corre aparte para revisar con contexto limpio, sin el sesgo de quien
 acaba de escribir el código.
 
-**Cómo se usa.** Es un paso del flujo (`/verify` → `repo-reviewer` → `/code-review`) y Claude lo
-lanza solo al terminar una feature. También a mano: `@agent-repo-reviewer` o "usa el
-repo-reviewer sobre …". Corre con Opus y esfuerzo alto, así que tarda más que `/verify` rápido.
+**Cómo se usa.** Es un paso del flujo (`/verify` → `repo-reviewer` → `/code-review` →
+`/verify full`) y Claude lo lanza solo al terminar una feature. También a mano:
+`@agent-repo-reviewer` o "usa el repo-reviewer sobre …". Corre con Opus y esfuerzo alto, así que
+tarda más que `/verify` rápido.
 
 **Solo lectura de verdad.** No tiene `Write` ni `Edit`, y su Bash pasa por su propio hook,
 `reviewer-readonly` (declarado en el frontmatter del agente, así que solo actúa sobre él). Aprueba
@@ -213,26 +252,34 @@ no depende de que el modelo respete el prompt y no interrumpe con permisos en mi
 revisión. `bash-guard` sigue actuando por encima.
 
 Como su "sí" se ejecuta sin preguntar, es estricto. Solo acepta caracteres que la shell no
-reinterpreta: nada de comillas, `\`, llaves, comodines, `$`, tuberías ni redirecciones. Así, lo que
-analiza es exactamente lo que recibe git; con comillas, `git diff "--output=x"` escribiría un
-fichero. Además deniega:
+reinterpreta: nada de comillas, `\`, llaves (salvo las de reflog, `@{u}` o `HEAD@{1}`, que bash no
+expande), comodines, `$`, tuberías ni redirecciones. Así, lo que analiza es exactamente lo que
+recibe git; con comillas, `git diff "--output=x"` escribiría un fichero. Además deniega:
 
-- `--output` y `symbolic-ref` con escritura (`-d`, dos argumentos);
+- `--output`, y `symbolic-ref` salvo para leer: una sola referencia y, como opciones, solo `-q`,
+  `--quiet`, `--short` o `--no-recurse` (`-d`, `-m` o un segundo argumento escriben);
 - rutas absolutas, `..`, `~` y `--no-index`: con una ruta fuera del repo, `git diff` lee cualquier
-  fichero del disco y se salta el deny de `Read(.env)`;
+  fichero del disco y se salta el deny de `Read(/**/.env)`;
 - las opciones que abren el fichero que reciben (`-O`/`--orderfile`, `-X`/`--exclude-from`,
   `--exclude-per-directory`, `--resolve-git-dir`): con uno de fuera, o con `.env`, su contenido se
   filtra en el orden, la lista o el error de la salida. Cualquier grupo de opciones cortas con `O` o
   `X` se deniega (`-RO…`, `-uoiX…`), porque qué letra toma valor depende del subcomando: un valor
   con esas letras va aparte (`-S Orden`) y el dirstat, como `--dirstat`;
-- `-C`, `--git-dir` y `-c`: otro repo u otra config pueden ejecutar comandos (`core.fsmonitor`).
+- cualquier opción antes del subcomando salvo `--no-pager`: con `-c`, otra config (`core.pager`
+  ejecuta programas); con `-C`, `--git-dir` o `--work-tree`, otro repo, cuya config también puede
+  ejecutar comandos (`core.fsmonitor`).
 
 Si amplías la lista de subcomandos u opciones, añade al test el caso de escritura o lectura
 correspondiente.
 
-**Cuando está justificado.** Las "preguntas para el usuario" (p. ej. si algo es widget o feature)
-las decides tú, no Claude. Si un hallazgo no te convence, la regla se discute en `AGENTS.md`, no
-se ignora en silencio.
+**Qué hace Claude con el informe** ("Flujo de trabajo" en `AGENTS.md`). Si "Preguntas para el
+usuario" no está vacía o hay una contradicción marcada "alinear uno de los dos", para y te
+pregunta antes de corregir: esas decisiones (p. ej. si algo es widget o feature, o si manda el
+código o la spec) son tuyas. Lo que el revisor no puede verificar leyendo código no detiene el
+flujo. Si no hay nada que decidir, corrige todo "Bloqueantes" y "A corregir", pasa `/verify` y vuelve a lanzar el
+revisor hasta que dé OK. Si tras dos rondas sigue en CAMBIOS, o Claude discrepa de un hallazgo, para
+y te consulta en vez de seguir iterando. Si un hallazgo no te convence, la regla se discute en
+`AGENTS.md`, no se ignora en silencio.
 
 ## Añadir o cambiar un subagente
 

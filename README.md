@@ -49,7 +49,9 @@ automáticamente:
 
 Además, el subagente `repo-reviewer` (`.claude/agents/`) revisa cada feature: primero que cumpla
 los requisitos que se le pasan (plan o sección de `docs/SPEC.md`) y después las reglas propias del
-repo (capas FSD, reutilización, convenciones y nivel de los tests). Es de solo lectura: su propio
+repo (capas FSD, reutilización, convenciones y nivel de los tests). Comprueba siempre, también sin
+requisitos, que lo implementado no contradiga `docs/SPEC.md`: una contradicción impide el OK. Es
+de solo lectura: su propio
 hook solo le deja ejecutar git de consulta.
 
 Qué hace cada uno, por qué existe y qué hacer cuando salta: [`docs/claude-code.md`](./docs/claude-code.md).
