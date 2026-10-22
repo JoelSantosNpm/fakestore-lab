@@ -147,12 +147,23 @@ function git(args) {
     /^core\.hookspath$/i.test(key) ||
     (/^commit\.gpgsign$/i.test(key) && /^(false|no|off|0)$/i.test(value ?? ''));
   const configArgs = rest.filter((a) => !isFlag(a));
+  // `git config [set] <clave> <valor>`; quitar core.hooksPath (--unset, `unset` o borrar la
+  // sección core) también lo desactiva. Leerlo (`--get`, `get` o solo la clave) pasa.
+  const [configKey, configValue] = configArgs[0] === 'set' ? configArgs.slice(1) : configArgs;
+  const removesHooksPath =
+    (['--unset', '--unset-all', 'unset'].some((a) => rest.includes(a)) &&
+      configArgs.some((a) => /^core\.hookspath$/i.test(a))) ||
+    (['--remove-section', '--rename-section', 'remove-section', 'rename-section'].some((a) =>
+      rest.includes(a),
+    ) &&
+      configArgs.some((a) => /^core$/i.test(a)));
   if (
     rest.includes('--no-verify') ||
     rest.includes('--no-gpg-sign') ||
     (sub === 'commit' && shortFlags(rest, 'n')) ||
     globals.some((g) => disablesChecks(...g.split('='))) ||
-    (sub === 'config' && configArgs.length >= 2 && disablesChecks(configArgs[0], configArgs[1]))
+    (sub === 'config' &&
+      ((configValue !== undefined && disablesChecks(configKey, configValue)) || removesHooksPath))
   )
     return deny(
       'No se saltan hooks ni la firma de commits (--no-verify/-n, --no-gpg-sign, commit.gpgsign, core.hooksPath).',

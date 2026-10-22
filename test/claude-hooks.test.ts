@@ -79,12 +79,26 @@ describe('bash-guard (PreToolUse)', () => {
     ['rm -rf ~/projects'],
     ['git -c commit.gpgsign=no commit -m wip'],
     ['git config core.hooksPath /dev/null'],
+    // Quitar core.hooksPath también desactiva el pre-commit de .githooks
+    ['git config --unset core.hooksPath'],
+    ['git config --unset-all core.hookspath'],
+    ['git config unset core.hooksPath'],
+    ['git config set core.hooksPath /dev/null'],
+    ['git config --remove-section core'],
+    ['git config set commit.gpgsign false'],
+    // master vale como main; comodines entrecomillados o no (el hook no expande, no ejecuta nada)
+    ['git push --force origin master'],
+    ['git push --force-with-lease origin master'],
+    ['git push origin :master'],
+    ["rm -rf '*'"],
+    ["rm -rf '.*'"],
+    ['rm -rf *'],
   ])('deniega `%s`', (command) => {
     expect(decide(command)).toBe('deny');
   });
 
-  it('deniega `git push -f` estando en main', () => {
-    expect(decide('git push -f', 'main')).toBe('deny');
+  it.each([['main'], ['master']])('deniega `git push -f` estando en %s', (branch) => {
+    expect(decide('git push -f', branch)).toBe('deny');
   });
 
   it.each([
@@ -102,16 +116,21 @@ describe('bash-guard (PreToolUse)', () => {
     ['git checkout src/app/App.tsx'],
     ['git switch -f main'],
     [`rm -rf ${path.join(tmpdir(), 'scratch')}`],
+    ['git push origin master'],
+    ['git push origin HEAD:master'],
   ])('pide confirmación para `%s`', (command) => {
     expect(decide(command)).toBe('ask');
   });
 
-  it.each([['git push'], ['git push -u origin HEAD'], ['git commit -m wip']])(
-    'pide confirmación para `%s` estando en main',
-    (command) => {
-      expect(decide(command, 'main')).toBe('ask');
-    },
-  );
+  it.each([
+    ['git push', 'main'],
+    ['git push -u origin HEAD', 'main'],
+    ['git commit -m wip', 'main'],
+    ['git push', 'master'],
+    ['git commit -m wip', 'master'],
+  ])('pide confirmación para `%s` estando en %s', (command, branch) => {
+    expect(decide(command, branch)).toBe('ask');
+  });
 
   it.each([
     ['pnpm test'],
@@ -132,6 +151,10 @@ describe('bash-guard (PreToolUse)', () => {
     ['pwsh -Command "pnpm test"'],
     ['git restore -S src/app/App.tsx'],
     ['git config user.name test'],
+    ['git config --get core.hooksPath'],
+    ['git config get core.hooksPath'],
+    ['git config core.hooksPath'],
+    ['git config --unset user.name'],
     [`rm -rf ${path.join(root, 'node_modules', '.cache')}`],
     ['cat <<EOF > notas.txt\nnpm install\nEOF'],
   ])('deja pasar `%s`', (command) => {
@@ -284,7 +307,9 @@ describe('post-edit (PostToolUse)', () => {
   });
 });
 
-describe('stop-gate (Stop)', () => {
+// Cada test lanza el hook hasta 5 veces, y cada lanzamiento hace varias llamadas a git: con el
+// límite por defecto (5 s) falla por lentitud en Windows, no por comportamiento.
+describe('stop-gate (Stop)', { timeout: 20_000 }, () => {
   let base: string;
   let repo: string;
   let gateLog: string;

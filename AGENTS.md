@@ -181,7 +181,7 @@ Loop estándar por feature: planificar → implementar → `/verify` → `repo-r
   hooks o el enforcement de ESLint; `medium` el resto. Con `pnpm-lock.yaml` en el diff, pasar como
   objetivo las rutas con código. Incluye comprobar que una convención nueva o cambiada esté en "Convenciones".
 - `/verify full` al cerrar, antes del commit o PR, y cuando `check.sh` lo pida; se repite tras corregir un fallo. Nada se da por terminado sin su informe.
-- Al cerrar, si apareció una trampa o una decisión que costó resolver, se añade a "Gotchas".
+- Al cerrar, listar al usuario lo "No verificable leyendo código" para que lo pruebe a mano, y anotar en "Gotchas" la trampa o decisión que costó resolver.
 - Hooks (`.claude/settings.json`): `bash-guard` frena npm/npx/yarn y git o `rm` destructivos; `post-edit`
   formatea y lanza ESLint tras cada edición; `stop-gate` exige `check.sh` en verde al terminar. Antes
   de crear o modificar un hook, una skill o un subagente, lee `docs/claude-code.md`.

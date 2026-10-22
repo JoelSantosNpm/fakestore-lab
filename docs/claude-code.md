@@ -63,8 +63,8 @@ o envuelto (`bash -c "…"`), y no se confunde con lo que va dentro de un mensaj
 
 **Por qué existe.** Un agente con acceso a la terminal puede borrar trabajo sin commitear, reescribir
 la historia de `main` o generar un `package-lock.json` que desincroniza las dependencias. Son errores
-caros y, a veces, irreversibles. Las reglas de pnpm y de no saltarse hooks ya estaban en `AGENTS.md`;
-aquí se hacen cumplir.
+caros y, a veces, irreversibles. La regla de pnpm ya estaba en `AGENTS.md` y aquí se hace cumplir;
+la de no saltarse hooks solo existe aquí.
 
 **Qué verás.** Si deniega, Claude recibe el motivo y, si la hay, la alternativa (por ejemplo, "usa
 `pnpm dlx <paquete>` en lugar de npx") y normalmente se corrige solo. Si pide confirmación, te sale
@@ -312,7 +312,8 @@ correspondiente.
 usuario" no está vacía o hay una contradicción marcada "alinear uno de los dos", para y te
 pregunta antes de corregir: esas decisiones (p. ej. si algo es widget o feature, o si manda el
 código o la spec) son tuyas. Lo que el revisor no puede verificar leyendo código no detiene el
-flujo. Si no hay nada que decidir, corrige todo "Bloqueantes" y "A corregir", pasa `/verify` y vuelve a lanzar el
+flujo, pero al cerrar la feature Claude te lista los ítems de "No verificable leyendo código" para
+que los compruebes a mano. Si no hay nada que decidir, corrige todo "Bloqueantes" y "A corregir", pasa `/verify` y vuelve a lanzar el
 revisor hasta que dé OK. Si tras dos rondas sigue en CAMBIOS, o Claude discrepa de un hallazgo, para
 y te consulta en vez de seguir iterando. Si un hallazgo no te convence, la regla se discute en
 `AGENTS.md`, no se ignora en silencio.
