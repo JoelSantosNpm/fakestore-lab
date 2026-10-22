@@ -51,6 +51,9 @@ case "$mode" in
       # Los tests de los hooks los lanzan como proceso, sin importarlos: vitest related no los ve.
       [[ "$file" =~ ^\.claude/hooks/ ]] && testable+=("test/claude-hooks.test.ts")
       [[ "$file" =~ ^\.githooks/ ]] && testable+=("test/git-hooks.test.ts")
+      # check-setup lee además las secciones de setup.md, el .gitignore y la versión de ci.yml.
+      [[ "$file" =~ ^(\.claude/skills/check-setup/|docs/setup\.md$|\.gitignore$|\.github/workflows/ci\.yml$) ]] &&
+        testable+=("test/check-setup.test.ts")
       [[ "$file" =~ ^e2e/|^playwright\.config\.ts$ ]] && e2e_touched=true
       # Afectan a todo el repo: lint y tests sobre lo cambiado no bastan (el setup de Vitest no se
       # importa desde ningún test, así que vitest related tampoco lo ve).

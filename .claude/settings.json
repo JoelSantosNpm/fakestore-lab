@@ -21,6 +21,8 @@
       "Edit(/test/fsd-boundaries.test.ts)",
       "Edit(/test/claude-hooks.test.ts)",
       "Edit(/test/git-hooks.test.ts)",
+      "Edit(/test/check-setup.test.ts)",
+      "Edit(/.claude/skills/check-setup/**)",
       "Edit(/.githooks/**)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/hooks/**)",

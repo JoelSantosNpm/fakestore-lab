@@ -80,11 +80,13 @@ export default defineConfig([
     'playwright-report',
     'test-results',
     '.agents',
-    '.claude/skills',
+    // Las de terceros son symlinks a .agents; las propias con script se lintan.
+    '.claude/skills/*',
+    '!.claude/skills/check-setup',
   ]),
   {
-    // Hooks de Claude Code: scripts Node sueltos, sin TypeScript.
-    files: ['.claude/hooks/**/*.mjs'],
+    // Hooks de Claude Code y scripts de skills propias: scripts Node sueltos, sin TypeScript.
+    files: ['.claude/hooks/**/*.mjs', '.claude/skills/*/scripts/**/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },

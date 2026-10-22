@@ -16,6 +16,10 @@ pnpm dev                       # http://localhost:5173
 
 Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enable`).
 
+Al clonar, sigue [`docs/setup.md`](./docs/setup.md): lo que el repo no puede dejar configurado solo
+(gitleaks y el hook de pre-commit, reglas personales de Claude Code, skills de terceros y ajustes
+de GitHub). `/check-setup` en Claude Code comprueba qué falta sin cambiar nada.
+
 `pnpm-workspace.yaml` endurece la instalación: rechaza versiones con menos de 7 días o peor
 firmadas que las anteriores. Si `pnpm install` bloquea un paquete, ver
 [`docs/SPEC.md` § 5](./docs/SPEC.md#5-cadena-de-suministro-dependencias) antes de tocar nada.

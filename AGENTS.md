@@ -182,9 +182,9 @@ Loop estándar por feature: planificar → implementar → `/verify` → `repo-r
   objetivo las rutas con código. Incluye comprobar que una convención nueva o cambiada esté en "Convenciones".
 - `/verify full` al cerrar, antes del commit o PR, y cuando `check.sh` lo pida; se repite tras corregir un fallo. Nada se da por terminado sin su informe.
 - Al cerrar, listar al usuario lo "No verificable leyendo código" para que lo pruebe a mano, y anotar en "Gotchas" la trampa o decisión que costó resolver.
-- Hooks (`.claude/settings.json`): `bash-guard` frena npm/npx/yarn y git o `rm` destructivos; `post-edit`
-  formatea y lanza ESLint tras cada edición; `stop-gate` exige `check.sh` en verde al terminar. Antes
-  de crear o modificar un hook, una skill o un subagente, lee `docs/claude-code.md`.
+- Hooks de Claude Code (`bash-guard`, `post-edit`, `stop-gate`) en `.claude/settings.json` y de git en
+  `.githooks/` (gitleaks en pre-commit). Antes de crear o modificar uno, una skill o un subagente, lee
+  `docs/claude-code.md`; la configuración manual está en `docs/setup.md` y la comprueba `/check-setup`.
 
 ## Convenciones de commit/PR
 

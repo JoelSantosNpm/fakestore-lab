@@ -22,6 +22,9 @@ trabaje con Claude Code en el repo) y los scripts viven en `.claude/hooks/`. La 
 `reviewer-readonly`, que se declara en el frontmatter del subagente `repo-reviewer` y solo actúa
 sobre él (ver "Subagentes").
 
+Lo que no se puede versionar y cada persona configura a mano (gitleaks, `core.hooksPath`, tus reglas
+personales, ajustes de GitHub) está en [`docs/setup.md`](./setup.md), y `/check-setup` lo comprueba.
+
 ## Dónde actúa cada uno en un turno
 
 Un "turno" es lo que hace Claude desde que le pides algo hasta que te responde:
@@ -138,8 +141,9 @@ foto y, si Claude no cambia nada en el turno, el gate no corre.
   protegen en tus ajustes personales: ver `docs/setup.md`.
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
   `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `test/git-hooks.test.ts`,
-  `.claude/settings.json`, `.claude/hooks/`, la skill `verify`, los subagentes de
-  `.claude/agents/`, los hooks de git de `.githooks/` y `.github/workflows/`.
+  `test/check-setup.test.ts`, `.claude/settings.json`, `.claude/hooks/`, las skills `verify` y
+  `check-setup`, los subagentes de `.claude/agents/`, los hooks de git de `.githooks/` y
+  `.github/workflows/`.
 
 **Por qué.** Cuando algo no pasa, el atajo tentador es aflojar la regla en vez de arreglar el código.
 Así no puede hacerse sin que lo veas.
@@ -224,10 +228,26 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
   `.claude/skills/<x>` son symlinks a ellas, porque Claude Code solo lee `.claude/skills/`. Ambas
   rutas están en `.gitignore` y la lista está en `skills-lock.json`. Ojo: restaurar desde el lock
   (`skills install`) solo rellena `.agents/skills/`; los symlinks de `.claude/skills/` hay que
-  recrearlos.
-- **Propias** (como `verify`): carpeta real en `.claude/skills/<nombre>/`, versionada añadiendo
-  `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada y, con
-  `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
+  recrearlos (`docs/setup.md`, "Skills de terceros").
+- **Propias** (`verify`, `check-setup`): carpeta real en `.claude/skills/<nombre>/`, versionada
+  añadiendo `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada
+  y, con `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
+- **`check-setup`** comprueba la configuración manual de `docs/setup.md` (gitleaks, hooks de git,
+  `.gitignore`, tus reglas personales, skills y GitHub) y marca cada punto como `ok`, `falla`,
+  `no verificable` o `no aplica`. Es de solo lectura: no cambia configuración, no imprime nada que
+  devuelva `gh` ni el contenido de tus ficheros, y a GitHub solo le hace peticiones GET. Va aparte
+  de `/verify` porque no depende del cambio sino del equipo, y el stop-gate no la ejecuta.
+
+### Añadir una skill con script
+
+1. `SKILL.md` en `.claude/skills/<nombre>/` y el script en `scripts/`, en Node `.mjs` como los
+   hooks. Con `allowed-tools` limitado al script.
+2. `!.claude/skills/<nombre>/` en `.gitignore`, y en `eslint.config.js` sacarla de los ignorados
+   (`!.claude/skills/<nombre>`): el bloque de scripts de skills ya la lintea.
+3. Test de caja negra en `test/<nombre>.test.ts`, con las herramientas externas sustituidas por
+   variables de entorno (ver `CHECK_SETUP_BIN_DIR` en `check-setup`), y su línea en el modo rápido
+   de `check.sh`: `vitest related` no ve un script que se lanza como proceso.
+4. Skill y test en la lista `ask` de `.claude/settings.json`, como el resto de guardarraíles.
 
 ## Subagentes
 
