@@ -163,7 +163,7 @@ Gestor de paquetes: **pnpm** (versión en `packageManager`); nunca npm/yarn ni c
 Los E2E corren con la API mockeada (`e2e/catalog-mock.ts`) y pasan axe (`@axe-core/playwright`) en los
 flujos críticos: una violación de accesibilidad rompe `pnpm e2e`.
 
-CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integration tests y el build de producción en cada push/PR; Playwright corre en un job aparte (más lento) en cada PR y en cada push a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
+CI (`.github/workflows/ci.yml`) ejecuta typecheck, lint, lint:react, unit/integration tests y el build de producción, y gitleaks sobre todo el historial (job `secrets`), en cada push/PR; Playwright corre en un job aparte (más lento) en cada PR y en cada push a main. Ningún PR se considera terminado si no pasa esto en local primero — no confiar en que CI lo detecte por ti.
 
 ## Flujo de trabajo
 

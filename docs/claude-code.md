@@ -132,10 +132,14 @@ foto y, si Claude no cambia nada en el turno, el gate no corre.
 ## permissions — ficheros protegidos
 
 - **Denegado:** leer o editar cualquier `.env` o `.env.*` del repo, en cualquier carpeta (secretos;
-  también un futuro `.env.example`), y editar `pnpm-lock.yaml` a mano (solo lo cambia `pnpm`).
+  también un futuro `.env.example`), o un fichero de claves o certificados (`*.pem`, `*.key`,
+  `*.p12`, `*.pfx`, las mismas extensiones que ignora `.gitignore`); y editar `pnpm-lock.yaml` a
+  mano (solo lo cambia `pnpm`). Las claves que viven fuera del repo (`~/.ssh`, `~/.aws`…) se
+  protegen en tus ajustes personales: ver `docs/setup.md`.
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
-  `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `.claude/settings.json`,
-  `.claude/hooks/`, la skill `verify`, los subagentes de `.claude/agents/` y `.github/workflows/`.
+  `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `test/git-hooks.test.ts`,
+  `.claude/settings.json`, `.claude/hooks/`, la skill `verify`, los subagentes de
+  `.claude/agents/`, los hooks de git de `.githooks/` y `.github/workflows/`.
 
 **Por qué.** Cuando algo no pasa, el atajo tentador es aflojar la regla en vez de arreglar el código.
 Así no puede hacerse sin que lo veas.
@@ -165,6 +169,38 @@ Code, que el repo no activa.
   quien quiera esquivarlo, puede.
 - Si tienes trabajo a medias en rojo y Claude toca algo en el mismo turno, el gate falla también por
   lo tuyo. Díselo, o deja que tras 3 intentos pare y te avise.
+
+## gitleaks — secretos, antes de cada commit y en CI
+
+No es un hook de Claude Code sino de git: actúa en cualquier commit, lo haga Claude o una persona.
+
+**Qué hace.** `.githooks/pre-commit` pasa [gitleaks](https://github.com/gitleaks/gitleaks) por lo
+que está en stage y, si encuentra algo con pinta de secreto (un token, una clave privada…), cancela
+el commit. En CI, el job `secrets` escanea el historial completo en cada push y PR. Siempre con
+`--redact`: la salida dice fichero, línea y regla, pero no el secreto.
+
+**Por qué existe.** Un secreto que llega a un commit hay que revocarlo aunque se borre después:
+queda en el historial y en cada clon. Las `permissions` no lo evitan (ver "Hasta dónde llegan"), y
+el secret scanning de GitHub no está disponible en todos los repos (`docs/setup.md`).
+
+**Por qué gitleaks.** Licencia MIT, un solo binario para Windows, macOS y Linux sin Docker, y
+escanea tanto el stage como el historial. Descartados: `gitleaks-action` (desde v2 tiene licencia
+propia que exige clave en repos de organización; CI descarga el binario), TruffleHog (AGPL y más
+pesado) y secretlint (no mira el historial). La versión está fijada en `docs/setup.md` y en
+`ci.yml`, este con el SHA-256 del binario: se suben a la vez.
+
+**Qué verás.** Con un hallazgo, el commit falla con la lista. Si gitleaks no está instalado,
+también falla, con un enlace a `docs/setup.md`: sin escáner no hay commit, para que el control no
+desaparezca sin que nadie lo note.
+
+**Cuando está justificado.** Si es un secreto real, no se commitea: va a una variable de entorno o
+a un fichero ignorado y, si ya salió de tu equipo, se revoca. Si es un falso positivo (un dato de
+prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huella en
+`.gitleaksignore`. Nunca con `--no-verify`: `bash-guard` lo deniega y CI lo detectaría igual.
+
+**Instalación.** Cada persona activa los hooks una vez con `git config core.hooksPath .githooks`
+(`docs/setup.md`). Claude no puede hacerlo: `bash-guard` deniega cualquier cambio de
+`core.hooksPath`.
 
 ## Problemas conocidos
 
@@ -306,3 +342,8 @@ y te consulta en vez de seguir iterando. Si un hallazgo no te convence, la regla
 4. Abrir una sesión nueva de Claude Code (los hooks se cargan al arrancar) y comprobar con `/hooks`
    que aparece.
 5. Actualizar este documento.
+
+Un hook de **git** (no de Claude Code) va en `.githooks/`, en `sh` y sin extensión, con modo
+ejecutable (`git update-index --chmod=+x`; `.gitattributes` lo deja en LF). Su test, en
+`test/git-hooks.test.ts`, hace que git lo ejecute en un repo temporal con las herramientas
+externas falseadas en el `PATH`.

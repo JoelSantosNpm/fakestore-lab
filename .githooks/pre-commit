@@ -1,0 +1,9 @@
+#!/bin/sh
+# Escanea con gitleaks lo que va a entrar en el commit (solo lo que está en stage).
+# Se activa con `git config core.hooksPath .githooks`: ver docs/setup.md.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks no está instalado. Se cancela el commit para no saltarse el escaneo" >&2
+  echo "de secretos: instálalo con la versión fijada en docs/setup.md (\"Escáner de secretos\")." >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner --verbose
