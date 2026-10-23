@@ -1,8 +1,8 @@
 # Configuración manual
 
 Lo que el repo no puede dejar configurado solo: herramientas que se instalan en cada equipo,
-ajustes de git locales, tus reglas personales de Claude Code y la configuración del repo en GitHub.
-Cada punto dice por qué hace falta y cómo comprobarlo.
+ajustes de git locales y la configuración del repo en GitHub. Cada punto dice por qué hace falta y
+cómo comprobarlo.
 
 `/check-setup` en Claude Code (o `node .claude/skills/check-setup/scripts/check-setup.mjs`)
 comprueba todo lo que se puede sin cambiar nada. A GitHub solo le hace peticiones GET y nunca muestra
@@ -86,11 +86,18 @@ detecta.
 línea de `.gitignore` que los ignora. `/check-setup` solo cuenta el `.gitignore` del repo, no tu
 ignore global.
 
-## Reglas personales de Claude Code
+## Credenciales fuera del repo
 
-**Por qué.** Las `permissions` del repo solo protegen ficheros del proyecto. Tus credenciales viven
-en tu carpeta personal, y una regla del proyecto no debe depender de cómo tengas organizado tu
-equipo. Van en `~/.claude/settings.json`, que aplica a todas tus sesiones:
+**Ya viene configurado.** `.claude/settings.json` deniega a Claude leer las credenciales de tu
+carpeta personal, con rutas `~/` que Claude Code resuelve a tu carpeta personal también desde la
+configuración del proyecto: `~/.ssh/**`, `~/.aws/**`, `~/.npmrc`, `~/.git-credentials` y la
+configuración de GitHub CLI (`~/.config/gh/**`; en Windows, `~/AppData/Roaming/GitHub CLI/**`).
+Viajan con el repo y protegen a cualquiera que trabaje en él, sin pasos manuales.
+
+**Opcional: protegerte también en otros proyectos.** Esas reglas solo actúan en sesiones de este
+repo. Para tenerlas en cualquier proyecto, cópialas a `~/.claude/settings.json`, que aplica a
+todas tus sesiones, y añade cualquier otra credencial que tengas (`~/.docker/config.json`,
+`~/.kube/**`…):
 
 ```json
 {
@@ -99,6 +106,7 @@ equipo. Van en `~/.claude/settings.json`, que aplica a todas tus sesiones:
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
       "Read(~/.config/gh/**)",
+      "Read(~/AppData/Roaming/GitHub CLI/**)",
       "Read(~/.npmrc)",
       "Read(~/.git-credentials)"
     ]
@@ -106,17 +114,17 @@ equipo. Van en `~/.claude/settings.json`, que aplica a todas tus sesiones:
 }
 ```
 
-Añade igual cualquier otra credencial que tengas (`~/.docker/config.json`, `~/.kube/**`…). En
-este fichero, `~/` es tu carpeta personal; una `/` inicial apuntaría a `~/.claude/`.
+En los dos ficheros, `~/` es tu carpeta personal. Una `/` inicial no: en el del proyecto apunta al
+directorio donde arranca la sesión, y en el personal, a `~/.claude/` (`docs/claude-code.md`,
+"Cómo se escriben").
 
-Como en el proyecto, estas reglas no frenan un comando que lea sin nombrar el fichero ni un script
-(`docs/claude-code.md`, "Hasta dónde llegan"). Para eso, el
-[sandbox](https://code.claude.com/docs/en/sandboxing) de Claude Code (opcional): con él activado,
+Estas reglas no frenan un comando que lea sin nombrar el fichero ni un script (`docs/claude-code.md`,
+"Hasta dónde llegan"). Para eso, el [sandbox](https://code.claude.com/docs/en/sandboxing) de Claude Code (opcional): con él activado,
 `permissions.blockReadsOutsideWorkingDirectories: true` impide a los comandos leer fuera de los
 directorios de trabajo.
 
-**Cómo comprobarlo.** `/check-setup` mira que estén esas cinco reglas (solo `permissions.deny`; no
-muestra el resto del fichero).
+**Cómo comprobarlo.** En una sesión de este repo, `/permissions` lista las reglas de deny. No lo
+mira `/check-setup`: están versionadas, y cambiarlas pide confirmación (lista `ask`).
 
 ## Skills de terceros
 

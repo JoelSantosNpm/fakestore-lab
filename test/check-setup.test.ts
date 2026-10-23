@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Tests de caja negra de .claude/skills/check-setup: el script corre sobre un repo temporal con gh,
-// gitleaks y pnpm falsos (CHECK_SETUP_BIN_DIR) y una carpeta personal falsa (CHECK_SETUP_HOME).
+// gitleaks y pnpm falsos (CHECK_SETUP_BIN_DIR).
 // El gh falso apunta cada llamada y, en los errores, intenta filtrar el token del entorno.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,14 +21,6 @@ const setupSections = new Set(
 const MARKER = 'marca-de-prueba-que-nunca-debe-salir';
 
 type GhResponse = { status: number; body: unknown };
-
-const PERSONAL_DENY = [
-  'Read(~/.ssh/**)',
-  'Read(~/.aws/**)',
-  'Read(~/.config/gh/**)',
-  'Read(~/.npmrc)',
-  'Read(~/.git-credentials)',
-];
 
 const publicRepo = {
   'repos/acme/shop': {
@@ -61,7 +53,6 @@ describe('check-setup', { timeout: 20_000 }, () => {
   let base: string;
   let repo: string;
   let bin: string;
-  let home: string;
   let ghLog: string;
 
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
@@ -91,14 +82,8 @@ describe('check-setup', { timeout: 20_000 }, () => {
     }
   }
 
-  function configure({ hooks = true, personal = PERSONAL_DENY, skill = true } = {}) {
+  function configure({ hooks = true, skill = true } = {}) {
     if (hooks) git('config', 'core.hooksPath', '.githooks');
-    if (personal) {
-      writeFileSync(
-        path.join(home, '.claude', 'settings.json'),
-        JSON.stringify({ permissions: { deny: personal }, env: { GH_TOKEN: MARKER } }),
-      );
-    }
     if (skill) {
       mkdirSync(path.join(repo, '.claude/skills/fsd'), { recursive: true });
       writeFileSync(path.join(repo, '.claude/skills/fsd/SKILL.md'), '# fsd\n');
@@ -109,13 +94,6 @@ describe('check-setup', { timeout: 20_000 }, () => {
     return {
       config: git('config', '--local', '--list'),
       status: git('status', '--porcelain', '--ignored'),
-      personal: (() => {
-        try {
-          return readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8');
-        } catch {
-          return null;
-        }
-      })(),
     };
   }
 
@@ -127,7 +105,6 @@ describe('check-setup', { timeout: 20_000 }, () => {
       env: {
         ...process.env,
         CHECK_SETUP_BIN_DIR: bin,
-        CHECK_SETUP_HOME: home,
         GH_LOG: ghLog,
         GH_FIXTURE: path.join(base, 'gh.json'),
         GH_TOKEN: MARKER,
@@ -146,14 +123,8 @@ describe('check-setup', { timeout: 20_000 }, () => {
     base = mkdtempSync(path.join(tmpdir(), 'check-setup-'));
     repo = path.join(base, 'repo');
     bin = path.join(base, 'bin');
-    home = path.join(base, 'home');
     ghLog = path.join(base, 'gh.log');
-    for (const dir of [
-      repo,
-      bin,
-      path.join(home, '.claude'),
-      path.join(repo, '.github/workflows'),
-    ]) {
+    for (const dir of [repo, bin, path.join(repo, '.github/workflows')]) {
       mkdirSync(dir, { recursive: true });
     }
     writeFileSync(ghLog, '');
@@ -188,7 +159,7 @@ describe('check-setup', { timeout: 20_000 }, () => {
     configure();
     const { code, stdout } = checkSetup();
     expect(stdout).not.toMatch(/\[(falla|no verificable|no aplica)\]/);
-    expect(stdout).toContain('Resultado: 11 ok');
+    expect(stdout).toContain('Resultado: 10 ok');
     expect(code).toBe(0);
   });
 
@@ -267,7 +238,7 @@ describe('check-setup', { timeout: 20_000 }, () => {
     expect(code).toBe(1);
   });
 
-  it('una versión de Node por debajo de engines o un deny que no es lista fallan sin romper el informe', () => {
+  it('una versión de Node por debajo de engines falla', () => {
     install({ gh: publicRepo, gitleaks: '8.30.1', pnpm: '10.29.3' });
     configure();
     writeFileSync(
@@ -280,22 +251,16 @@ describe('check-setup', { timeout: 20_000 }, () => {
         },
       }),
     );
-    writeFileSync(
-      path.join(home, '.claude', 'settings.json'),
-      JSON.stringify({ permissions: { deny: {} } }),
-    );
     const { code, stdout, status } = checkSetup();
     expect(status('Node')).toBe('falla');
-    expect(status('Reglas personales')).toBe('falla');
-    expect(stdout).toContain('permissions.deny no es una lista');
     expect(stdout).toContain('Resultado:');
     expect(code).toBe(1);
   });
 
   it('sin nada instalado ni configurado falla, y remite a secciones que existen en docs/setup.md', () => {
-    configure({ hooks: false, personal: [], skill: false });
+    configure({ hooks: false, skill: false });
     const { code, stdout, status } = checkSetup();
-    for (const name of ['pnpm', 'gitleaks', 'Hooks de git', 'Reglas personales', 'Skills']) {
+    for (const name of ['pnpm', 'gitleaks', 'Hooks de git', 'Skills']) {
       expect(status(name), name).toBe('falla');
     }
     for (const name of [

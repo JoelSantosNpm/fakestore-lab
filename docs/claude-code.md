@@ -22,8 +22,8 @@ trabaje con Claude Code en el repo) y los scripts viven en `.claude/hooks/`. La 
 `reviewer-readonly`, que se declara en el frontmatter del subagente `repo-reviewer` y solo actúa
 sobre él (ver "Subagentes").
 
-Lo que no se puede versionar y cada persona configura a mano (gitleaks, `core.hooksPath`, tus reglas
-personales, ajustes de GitHub) está en [`docs/setup.md`](./setup.md), y `/check-setup` lo comprueba.
+Lo que no se puede versionar y cada persona configura a mano (gitleaks, `core.hooksPath`, skills
+de terceros, ajustes de GitHub) está en [`docs/setup.md`](./setup.md), y `/check-setup` lo comprueba.
 
 ## Dónde actúa cada uno en un turno
 
@@ -136,9 +136,10 @@ foto y, si Claude no cambia nada en el turno, el gate no corre.
 
 - **Denegado:** leer o editar cualquier `.env` o `.env.*` del repo, en cualquier carpeta (secretos;
   también un futuro `.env.example`), o un fichero de claves o certificados (`*.pem`, `*.key`,
-  `*.p12`, `*.pfx`, las mismas extensiones que ignora `.gitignore`); y editar `pnpm-lock.yaml` a
-  mano (solo lo cambia `pnpm`). Las claves que viven fuera del repo (`~/.ssh`, `~/.aws`…) se
-  protegen en tus ajustes personales: ver `docs/setup.md`.
+  `*.p12`, `*.pfx`, las mismas extensiones que ignora `.gitignore`); leer las credenciales de tu
+  carpeta personal (`~/.ssh`, `~/.aws`, `~/.npmrc`, `~/.git-credentials` y la configuración de
+  GitHub CLI, que en Windows está en `~/AppData/Roaming/GitHub CLI`); y editar `pnpm-lock.yaml` a
+  mano (solo lo cambia `pnpm`).
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
   `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `test/git-hooks.test.ts`,
   `test/check-setup.test.ts`, `.claude/settings.json`, `.claude/hooks/`, las skills `verify` y
@@ -151,8 +152,12 @@ Así no puede hacerse sin que lo veas.
 **Cómo se escriben.** En el `settings.json` del proyecto, una `/` inicial ancla la regla al
 directorio donde arranca la sesión (no a `.claude/`), y `**` baja a cualquier nivel: abriendo
 Claude Code en la raíz, `Read(/**/.env)` cubre `.env` y `e2e/.env`, y `Read(/.env)` solo el de la
-raíz. En una sesión abierta en un subdirectorio o en un worktree, la regla parte de ese
-directorio y el `.env` de la raíz del repo no queda cubierto. Las reglas `Edit` cubren también
+raíz. `~/` es tu carpeta personal también en el `settings.json` del proyecto: así las reglas de
+credenciales viajan con el repo y protegen a cualquiera que trabaje en él sin configurar nada
+(comprobado en Claude Code 2.1.309 con un fichero de prueba bajo `~`; `docs/setup.md`,
+"Credenciales fuera del repo"). Basta con `Read`: un `Read` denegado bloquea también `Edit` y
+`Write` en esa ruta. En una sesión abierta en un subdirectorio o en un worktree, la regla `/` parte
+de ese directorio y el `.env` de la raíz del repo no queda cubierto. Las reglas `Edit` cubren también
 `Write`, y las `Read`, `Grep` y `Glob` (que dejan el fichero fuera de los resultados). La
 referencia es la [documentación de permisos](https://code.claude.com/docs/en/permissions).
 
@@ -233,9 +238,9 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
   añadiendo `!.claude/skills/<nombre>/` al `.gitignore`. No en `.agents/` con symlink: está ignorada
   y, con `core.symlinks=false` (Windows), git guardaría el symlink como un fichero de texto.
 - **`check-setup`** comprueba la configuración manual de `docs/setup.md` (gitleaks, hooks de git,
-  `.gitignore`, tus reglas personales, skills y GitHub) y marca cada punto como `ok`, `falla`,
-  `no verificable` o `no aplica`. Es de solo lectura: no cambia configuración, no imprime nada que
-  devuelva `gh` ni el contenido de tus ficheros, y a GitHub solo le hace peticiones GET. Va aparte
+  skills y GitHub) y que `.gitignore` siga ignorando los secretos, y marca cada punto como `ok`,
+  `falla`, `no verificable` o `no aplica`. Es de solo lectura: no cambia configuración, no imprime
+  nada que devuelva `gh` ni el contenido de tus ficheros, y a GitHub solo le hace peticiones GET. Va aparte
   de `/verify` porque no depende del cambio sino del equipo, y el stop-gate no la ejecuta.
 
 ### Añadir una skill con script

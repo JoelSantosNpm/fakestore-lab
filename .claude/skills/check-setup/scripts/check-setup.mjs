@@ -5,21 +5,12 @@
 // se puede comprobar (gh sin sesión, sin permisos de admin) sale como "no verificable".
 //
 // Para los tests: CHECK_SETUP_BIN_DIR sustituye gh, gitleaks y pnpm por <dir>/<nombre>.mjs (si no
-// existe, cuenta como no instalado) y CHECK_SETUP_HOME sustituye la carpeta personal.
+// existe, cuenta como no instalado).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 
 const SETUP = 'docs/setup.md';
-// Reglas que docs/setup.md pide en ~/.claude/settings.json ("Reglas personales de Claude Code").
-const PERSONAL_DENY = [
-  'Read(~/.ssh/**)',
-  'Read(~/.aws/**)',
-  'Read(~/.config/gh/**)',
-  'Read(~/.npmrc)',
-  'Read(~/.git-credentials)',
-];
 // Rutas de muestra: las primeras deben estar ignoradas por un .gitignore del repo; .env.example no.
 const MUST_IGNORE = [
   '.env',
@@ -33,7 +24,6 @@ const MUST_IGNORE = [
 const MUST_TRACK = ['.env.example'];
 
 const binDir = process.env.CHECK_SETUP_BIN_DIR;
-const home = process.env.CHECK_SETUP_HOME ?? homedir();
 
 function run(cmd, args, cwd) {
   let result;
@@ -176,48 +166,6 @@ function checkGitignore() {
   ];
   if (wrong.length) report('Local', '.gitignore', 'falla', wrong.join(', '), section);
   else report('Local', '.gitignore', 'ok', 'claves, .env y ajustes locales ignorados', section);
-}
-
-function checkPersonalRules() {
-  const section = 'Reglas personales de Claude Code';
-  const file = path.join(home, '.claude', 'settings.json');
-  if (!existsSync(file)) {
-    return report(
-      'Local',
-      'Reglas personales',
-      'falla',
-      '~/.claude/settings.json no existe',
-      section,
-    );
-  }
-  let deny;
-  try {
-    deny = readJson(file).permissions?.deny ?? [];
-  } catch {
-    return report(
-      'Local',
-      'Reglas personales',
-      'no verificable',
-      '~/.claude/settings.json no es JSON válido',
-      section,
-    );
-  }
-  if (!Array.isArray(deny)) {
-    return report(
-      'Local',
-      'Reglas personales',
-      'falla',
-      'permissions.deny no es una lista',
-      section,
-    );
-  }
-  // Se buscan las reglas tal cual las escribe docs/setup.md; otra forma equivalente sale como falta.
-  const missing = PERSONAL_DENY.filter((rule) => !deny.includes(rule));
-  if (missing.length) {
-    report('Local', 'Reglas personales', 'falla', `faltan en deny: ${missing.join(', ')}`, section);
-  } else {
-    report('Local', 'Reglas personales', 'ok', 'credenciales de ~ denegadas', section);
-  }
 }
 
 function checkSkills() {
@@ -409,7 +357,6 @@ checkPnpm();
 checkGitleaks();
 checkHooksPath();
 checkGitignore();
-checkPersonalRules();
 checkSkills();
 checkGitHub();
 

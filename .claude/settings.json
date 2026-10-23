@@ -14,6 +14,12 @@
       "Edit(/**/*.key)",
       "Edit(/**/*.p12)",
       "Edit(/**/*.pfx)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/AppData/Roaming/GitHub CLI/**)",
+      "Read(~/.npmrc)",
+      "Read(~/.git-credentials)",
       "Edit(/pnpm-lock.yaml)"
     ],
     "ask": [
