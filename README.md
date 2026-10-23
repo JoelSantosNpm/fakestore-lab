@@ -10,8 +10,8 @@ con panel interno de DevTools/Feature Flags, experimentos A/B y analytics en tie
 
 ```bash
 pnpm install
-pnpm exec playwright install   # navegadores para los tests E2E (una vez)
-pnpm dev                       # http://localhost:5173
+pnpm exec playwright install chromium  # navegador de los tests E2E (una vez)
+pnpm dev                              # http://localhost:5173
 ```
 
 Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enable`).
