@@ -18,6 +18,12 @@ dist-ssr
 .env.*
 !.env.example
 
+# Claves y certificados (Claude tampoco puede leerlos: permissions de .claude/settings.json)
+*.pem
+*.key
+*.p12
+*.pfx
+
 # Testing
 coverage
 playwright-report
@@ -29,6 +35,10 @@ playwright/.cache
 .agents/
 .claude/skills/*
 !.claude/skills/verify/
+!.claude/skills/check-setup/
+
+# Ajustes personales de Claude Code (permisos aprobados en local, sin compartir)
+.claude/settings.local.json
 
 # Editor directories and files
 .vscode/*

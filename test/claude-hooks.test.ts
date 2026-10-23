@@ -79,12 +79,26 @@ describe('bash-guard (PreToolUse)', () => {
     ['rm -rf ~/projects'],
     ['git -c commit.gpgsign=no commit -m wip'],
     ['git config core.hooksPath /dev/null'],
+    // Quitar core.hooksPath también desactiva el pre-commit de .githooks
+    ['git config --unset core.hooksPath'],
+    ['git config --unset-all core.hookspath'],
+    ['git config unset core.hooksPath'],
+    ['git config set core.hooksPath /dev/null'],
+    ['git config --remove-section core'],
+    ['git config set commit.gpgsign false'],
+    // master vale como main; comodines entrecomillados o no (el hook no expande, no ejecuta nada)
+    ['git push --force origin master'],
+    ['git push --force-with-lease origin master'],
+    ['git push origin :master'],
+    ["rm -rf '*'"],
+    ["rm -rf '.*'"],
+    ['rm -rf *'],
   ])('deniega `%s`', (command) => {
     expect(decide(command)).toBe('deny');
   });
 
-  it('deniega `git push -f` estando en main', () => {
-    expect(decide('git push -f', 'main')).toBe('deny');
+  it.each([['main'], ['master']])('deniega `git push -f` estando en %s', (branch) => {
+    expect(decide('git push -f', branch)).toBe('deny');
   });
 
   it.each([
@@ -102,16 +116,21 @@ describe('bash-guard (PreToolUse)', () => {
     ['git checkout src/app/App.tsx'],
     ['git switch -f main'],
     [`rm -rf ${path.join(tmpdir(), 'scratch')}`],
+    ['git push origin master'],
+    ['git push origin HEAD:master'],
   ])('pide confirmación para `%s`', (command) => {
     expect(decide(command)).toBe('ask');
   });
 
-  it.each([['git push'], ['git push -u origin HEAD'], ['git commit -m wip']])(
-    'pide confirmación para `%s` estando en main',
-    (command) => {
-      expect(decide(command, 'main')).toBe('ask');
-    },
-  );
+  it.each([
+    ['git push', 'main'],
+    ['git push -u origin HEAD', 'main'],
+    ['git commit -m wip', 'main'],
+    ['git push', 'master'],
+    ['git commit -m wip', 'master'],
+  ])('pide confirmación para `%s` estando en %s', (command, branch) => {
+    expect(decide(command, branch)).toBe('ask');
+  });
 
   it.each([
     ['pnpm test'],
@@ -132,10 +151,116 @@ describe('bash-guard (PreToolUse)', () => {
     ['pwsh -Command "pnpm test"'],
     ['git restore -S src/app/App.tsx'],
     ['git config user.name test'],
+    ['git config --get core.hooksPath'],
+    ['git config get core.hooksPath'],
+    ['git config core.hooksPath'],
+    ['git config --unset user.name'],
     [`rm -rf ${path.join(root, 'node_modules', '.cache')}`],
     ['cat <<EOF > notas.txt\nnpm install\nEOF'],
   ])('deja pasar `%s`', (command) => {
     expect(decide(command)).toBe('pass');
+  });
+});
+
+describe('reviewer-readonly (PreToolUse del subagente repo-reviewer)', () => {
+  const decide = (command: string) =>
+    runHook('reviewer-readonly.mjs', { tool_name: 'Bash', tool_input: { command } }, {})
+      .hookSpecificOutput?.permissionDecision;
+
+  it.each([
+    ['git diff abc123'],
+    ['git diff HEAD -- src'],
+    ['git status --short'],
+    ['git log --oneline -5'],
+    ['git log --format=%h%x09%an%x09%s HEAD~3..HEAD'],
+    ['git show 5db7fd2:src/entities/order/model/schema.ts'],
+    ['git merge-base HEAD origin/main'],
+    ['git rev-parse --abbrev-ref HEAD'],
+    ['git ls-files --others --exclude-standard'],
+    ['git symbolic-ref refs/remotes/origin/HEAD'],
+    ['git symbolic-ref --short refs/remotes/origin/HEAD'],
+    ['git diff --output-indicator-new=+ HEAD'],
+    ['git --no-pager log -3'],
+    ['git diff @{upstream}...HEAD'],
+    ['git log -1 HEAD@{1}'],
+    ['git diff main..HEAD -- src'],
+    ['git log -- docs/guía.md'],
+    ['git diff -U5 --stat=100 HEAD'],
+    // Valores que parecen rutas pero son texto o rangos; un valor con O, como argumento aparte
+    ['git log -S/products --oneline -1'],
+    ['git log -L/judge/,+2:src/main.tsx -1'],
+    ['git log --grep=/fix -1'],
+    ['git log -S Orden -1'],
+    ['git diff --dirstat HEAD'],
+    // Largas cuyo nombre empieza como uno de los que leen un fichero
+    ['git ls-files -o --exclude=node_modules'],
+    ['git ls-files -o --exclude-standard'],
+    ['git log --all --exclude=refs/stash -1'],
+    // Tras `--` son rutas, no opciones
+    ['git log -- -Old.md'],
+    ['git log -L :Orden:src/main.tsx -1'],
+  ])('aprueba `%s`', (command) => {
+    expect(decide(command)).toBe('allow');
+  });
+
+  it.each([
+    ['git commit -m wip'],
+    ['git checkout main'],
+    ['git stash'],
+    ['git -c core.pager=less diff'],
+    ['git diff --output=diff.txt'],
+    ['git log --output diff.txt'],
+    // La shell quita comillas y `\` y expande llaves: el hook vería otra cosa que git
+    ['git diff "--output=src/main.tsx"'],
+    ['git diff \\--output=x'],
+    ["git diff --'output'=x"],
+    ['git symbolic-ref {HEAD,refs/heads/x}'],
+    ['git diff HEAD -- src/*.ts'],
+    ['git show ~/secreto'],
+    ['git symbolic-ref HEAD refs/heads/main'],
+    ['git symbolic-ref --delete refs/remotes/origin/HEAD'],
+    ['git symbolic-ref -d HEAD'],
+    ['git -c core.pager=sh diff'],
+    ['git --git-dir=/otro/.git log'],
+    ['git -C src diff HEAD'],
+    ['git -C /c/Users/otro log -1'],
+    // Leer fuera del repo: git diff pasa a --no-index y saltaría el deny de Read(.env)
+    ['git diff --no-index /dev/null .env'],
+    ['git diff /dev/null .env'],
+    ['git diff C:/Users/otro/.ssh/id_rsa .env'],
+    ['git log -- ../fuera'],
+    // Opciones que abren un fichero: agrupadas, abreviadas (ls-files) o con .env del propio repo
+    ['git diff -O/c/Users/otro/.env HEAD'],
+    ['git diff -O /c/Users/otro/.env HEAD'],
+    ['git diff -RO/c/Users/otro/.env HEAD'],
+    ['git diff -pO../fuera HEAD'],
+    ['git diff -uO.env HEAD'],
+    ['git diff -O.env HEAD'],
+    ['git diff --orderfile=/c/Users/otro/.env HEAD'],
+    ['git diff --orderfile .env HEAD'],
+    ['git ls-files -oiX/c/x'],
+    ['git ls-files -uoiX.env'],
+    ['git ls-files -oi -X .env'],
+    ['git ls-files -oi --exclude-from=.env'],
+    ['git ls-files -oi --exclude-f=.env'],
+    ['git ls-files --exclude-per-directory=.env'],
+    ['git ls-files -oi --exclude-pe=.env'],
+    ['git ls-files -oi --exclude-from .env'],
+    ['git diff --no-index .env src/main.tsx'],
+    ['git rev-parse --resolve-git-dir .env'],
+    ['git show HEAD x=~/a'],
+    ['git diff {a,b}'],
+    ['git diff $(git merge-base HEAD origin/main)'],
+    ['git log | head'],
+    ['git status && git log'],
+    ['git diff > cambios.patch'],
+    ['git show HEAD\nrm -rf src'],
+    ['pnpm test'],
+    ['cat src/main.tsx'],
+    ['rm -rf src'],
+    [''],
+  ])('deniega `%s`', (command) => {
+    expect(decide(command)).toBe('deny');
   });
 });
 
@@ -182,7 +307,9 @@ describe('post-edit (PostToolUse)', () => {
   });
 });
 
-describe('stop-gate (Stop)', () => {
+// Cada test lanza el hook hasta 5 veces, y cada lanzamiento hace varias llamadas a git: con el
+// límite por defecto (5 s) falla por lentitud en Windows, no por comportamiento.
+describe('stop-gate (Stop)', { timeout: 20_000 }, () => {
   let base: string;
   let repo: string;
   let gateLog: string;

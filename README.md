@@ -16,6 +16,10 @@ pnpm dev                       # http://localhost:5173
 
 Requiere pnpm 10.29.3 (fijado en `packageManager`; con Corepack: `corepack enable`).
 
+Al clonar, sigue [`docs/setup.md`](./docs/setup.md): lo que el repo no puede dejar configurado solo
+(gitleaks y el hook de pre-commit, skills de terceros y ajustes de GitHub). `/check-setup` en
+Claude Code comprueba qué falta sin cambiar nada.
+
 `pnpm-workspace.yaml` endurece la instalación: rechaza versiones con menos de 7 días o peor
 firmadas que las anteriores. Si `pnpm install` bloquea un paquete, ver
 [`docs/SPEC.md` § 5](./docs/SPEC.md#5-cadena-de-suministro-dependencias) antes de tocar nada.
@@ -46,6 +50,13 @@ automáticamente:
 - formatean y lintan cada fichero editado;
 - bloquean comandos destructivos y npm/npx/yarn;
 - impiden cerrar un turno con cambios mientras el modo rápido de `check.sh` esté en rojo.
+
+Además, el subagente `repo-reviewer` (`.claude/agents/`) revisa cada feature: primero que cumpla
+los requisitos que se le pasan (plan o sección de `docs/SPEC.md`) y después las reglas propias del
+repo (capas FSD, reutilización, convenciones y nivel de los tests). Comprueba siempre, también sin
+requisitos, que lo implementado no contradiga `docs/SPEC.md`: una contradicción impide el OK. Es
+de solo lectura: su propio
+hook solo le deja ejecutar git de consulta.
 
 Qué hace cada uno, por qué existe y qué hacer cuando salta: [`docs/claude-code.md`](./docs/claude-code.md).
 
