@@ -2,6 +2,8 @@
 # Gates de calidad de FakeStore Labs.
 #   check.sh        modo rápido: typecheck + eslint y vitest sobre lo que cambia respecto a main
 #   check.sh full   los cinco gates de CLAUDE.md (incluye e2e, que construye el build de producción)
+# Los dos modos validan además los subagentes y SKILL.md cambiados, y el presupuesto de las
+# instrucciones.
 # Ejecuta todos los pasos aunque alguno falle, para dar el cuadro completo, y sale con 1 si falla alguno.
 set -uo pipefail
 
@@ -32,6 +34,28 @@ echo "Modo: $mode · base: $(git log --oneline -1 "$base")"
 echo "Ficheros cambiados (${#changed[@]}):"
 printf '  %s\n' "${changed[@]}"
 
+# Subagentes y skills propias: su frontmatter declara hooks y herramientas. stop-gate.mjs
+# (isComponent) usa los mismos patrones para no tomarlos por documentación: cambiarlos a la vez.
+agents_touched=false
+skills_touched=false
+for file in "${changed[@]}"; do
+  [[ "$file" =~ ^\.claude/agents/.+\.md$ ]] && agents_touched=true
+  [[ "$file" =~ ^\.claude/skills/[^/]+/SKILL\.md$ ]] && skills_touched=true
+done
+# Un frontmatter YAML mal formado hace que el subagente o la skill se omita sin aviso. Sin
+# --strict en skills: los symlinks de las skills de terceros dan un aviso que lo haría fallar.
+validate_components() {
+  $agents_touched || $skills_touched || return 0
+  if ! command -v claude >/dev/null; then
+    echo
+    echo "AVISO: sin el CLI de claude en el PATH no se validan .claude/agents ni los SKILL.md"
+    echo "       (claude plugin validate)."
+    return 0
+  fi
+  if $agents_touched; then step agents claude plugin validate --strict .claude/agents; fi
+  if $skills_touched; then step skills claude plugin validate .claude/skills; fi
+}
+
 case "$mode" in
   full)
     step typecheck pnpm typecheck
@@ -39,6 +63,7 @@ case "$mode" in
     step lint:react pnpm lint:react
     step test pnpm test
     step e2e pnpm e2e
+    validate_components
     ;;
   fast)
     lintable=()
@@ -49,7 +74,9 @@ case "$mode" in
       [[ "$file" =~ \.(ts|tsx|js|mjs|cjs)$ ]] && lintable+=("$file")
       [[ "$file" =~ ^(src|test)/.*\.(ts|tsx)$ ]] && testable+=("$file")
       # Los tests de los hooks los lanzan como proceso, sin importarlos: vitest related no los ve.
-      [[ "$file" =~ ^\.claude/hooks/ ]] && testable+=("test/claude-hooks.test.ts")
+      # El de los subagentes comprueba que el hook de su frontmatter exista.
+      [[ "$file" =~ ^\.claude/hooks/ ]] && testable+=("test/claude-hooks.test.ts" "test/claude-agents.test.ts")
+      [[ "$file" =~ ^\.claude/agents/.+\.md$ ]] && testable+=("test/claude-agents.test.ts")
       [[ "$file" =~ ^\.githooks/ ]] && testable+=("test/git-hooks.test.ts")
       [[ "$file" =~ ^\.claude/skills/verify/scripts/check-instructions\.mjs$ ]] &&
         testable+=("test/check-instructions.test.ts")
@@ -70,6 +97,7 @@ case "$mode" in
     if ((${#testable[@]})); then
       step vitest pnpm exec vitest related --run "${testable[@]}"
     fi
+    validate_components
     if $e2e_touched; then
       echo
       echo "AVISO: el diff toca e2e/ o playwright.config.ts; el modo rápido no ejecuta Playwright."

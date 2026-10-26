@@ -559,6 +559,30 @@ describe('stop-gate (Stop)', { timeout: 20_000 }, () => {
     expect(gateRuns()).toBe(1);
   });
 
+  it('si desde el último verde cambia un subagente o un SKILL.md, ejecuta el gate rápido', () => {
+    writeFileSync(path.join(repo, 'a.ts'), 'export const a = 2;\n');
+    expect(stop(0)).toEqual({});
+    expect(gateRuns()).toBe(1);
+
+    mkdirSync(path.join(repo, '.claude/agents'), { recursive: true });
+    writeFileSync(path.join(repo, '.claude/agents/revisor.md'), '---\nname: revisor\n---\n');
+    expect(stop(1).reason).toContain('El gate rápido');
+    expect(stop(0, true)).toEqual({});
+    expect(gateRuns()).toBe(3);
+
+    mkdirSync(path.join(repo, '.claude/skills/x'), { recursive: true });
+    writeFileSync(path.join(repo, '.claude/skills/x/SKILL.md'), '---\nname: x\n---\n');
+    expect(stop(1).reason).toContain('El gate rápido');
+    expect(stop(0, true)).toEqual({});
+    expect(gateRuns()).toBe(5);
+
+    // Otro .md de la skill sigue siendo documentación.
+    writeFileSync(path.join(repo, '.claude/skills/x/referencia.md'), '# referencia\n');
+    expect(stop(1)).toEqual({});
+    expect(gateRuns()).toBe(5);
+    expect(runs('instructions')).toBe(0);
+  });
+
   it('con CLAUDE.md y código cambiados ejecuta el gate rápido completo', () => {
     writeFileSync(path.join(repo, 'a.ts'), 'export const a = 2;\n');
     expect(stop(0)).toEqual({});

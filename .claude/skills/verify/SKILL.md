@@ -27,6 +27,8 @@ bash .claude/skills/verify/scripts/check.sh full   # los cinco gates, e2e inclui
 - Antes de dar por bueno un fallo extraño, mirar "Gotchas" en `CLAUDE.md` (falsos positivos conocidos).
 - El paso "Instrucciones" (`check-instructions.mjs`) mide el presupuesto de `CLAUDE.md` y
   `.claude/rules/`: si falla, se mueve a una regla con `paths` o a `docs/` lo situacional, no se sube el límite.
+- Los pasos "agents" y "skills" (`claude plugin validate`) solo corren si el diff toca un subagente
+  o un `SKILL.md`. Sin el CLI de `claude` en el `PATH` se saltan con un AVISO: dilo en el informe.
 
 ## 2. Diff
 
