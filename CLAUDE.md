@@ -106,8 +106,8 @@ tarea en la que apareció una; una línea con la causa y dónde se ve, no un res
 - `pnpm lint:react` imprime avisos y sale con 0: cuenta el exit code, no que haya avisos.
 - axe a media animación mide contrastes falsos: `expectNoA11yViolations` espera a que acaben (`e2e/a11y.ts`).
 - Al escribir `\uFEFF` con las herramientas de edición, quedó en el fichero el carácter invisible en vez
-  de la secuencia de escape. ESLint lo detecta (`no-irregular-whitespace`), y el script lo resuelve con
-  `charCodeAt(0) === 0xfeff`.
+  de la secuencia de escape. ESLint lo detecta (`no-irregular-whitespace`), y el script
+  (`.claude/skills/verify/scripts/check-instructions.mjs`) lo resuelve con `charCodeAt(0) === 0xfeff`.
 
 ## Alcance de testing (obligatorio para toda feature nueva)
 
