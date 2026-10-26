@@ -221,4 +221,4 @@ Configurado en `pnpm-workspace.yaml`; `pnpm install` falla si una dependencia (d
 - **`trustPolicy: no-downgrade`** — se rechaza una versión firmada con menos garantías (provenance / trusted publisher) que las anteriores del mismo paquete.
 - **`trustPolicyIgnoreAfter: 43200`** — ese control solo se aplica a versiones de los últimos 30 días; evita falsos positivos en versiones antiguas (p. ej. backports como `semver@6.3.1`).
 - **`trustPolicyExclude`** — excepciones revisadas a mano, siempre fijadas a una versión concreta y con el motivo en un comentario. Actual: `sileo@0.1.5`.
-- Si un paquete se bloquea: revisar el diff con la versión anterior (`npm diff --diff=pkg@a --diff=pkg@b`) antes de añadir una excepción; nunca desactivar la política entera.
+- Si un paquete se bloquea: revisar el diff con la versión anterior antes de añadir una excepción; nunca desactivar la política entera. Sin npm (el repo usa pnpm): `pnpm view <pkg>@<versión> dist.tarball` da la URL del tarball de cada versión; se descargan las dos, se descomprimen en carpetas distintas y se comparan con `git diff --no-index <a>/package <b>/package`.

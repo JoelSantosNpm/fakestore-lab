@@ -194,7 +194,11 @@ foto y, si Claude no cambia nada en el turno, el gate no corre.
   `test/check-setup.test.ts`, `test/check-instructions.test.ts`, `.claude/settings.json`,
   `.claude/hooks/`, las skills `verify` y
   `check-setup`, los subagentes de `.claude/agents/`, los hooks de git de `.githooks/` y
-  `.github/workflows/`.
+  `.github/workflows/`. También lo que sostiene la seguridad sin ser código: `.gitignore` (qué
+  secretos quedan fuera de git), `.gitattributes` (LF en scripts y hooks), `pnpm-workspace.yaml`
+  (la política de la cadena de suministro), `docs/setup.md` (lo que `check-setup` lee) y
+  `.claude/settings.local.json`, que tiene prioridad sobre el del proyecto: con él se podrían
+  desactivar los hooks (`disableAllHooks`) o aprobar de antemano comandos sin que lo veas.
 
 **Por qué.** Cuando algo no pasa, el atajo tentador es aflojar la regla en vez de arreglar el código.
 Así no puede hacerse sin que lo veas.
