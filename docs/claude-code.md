@@ -272,6 +272,15 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
 
 - **Por qué Node y no bash + `jq`.** `jq` no viene con Git Bash en Windows, y Node ya es requisito
   del proyecto.
+- **`check.sh` con el bash 3.2 de macOS.** Nada exclusivo de bash 4: sin `mapfile`, y un array que
+  puede estar vacío se expande como `${a[@]+"${a[@]}"}`, porque con `set -u` un `"${a[@]}"` vacío
+  es "unbound variable" antes de bash 4.4 (sin ficheros cambiados respecto a `main`, el script se
+  paraba). Se comprueba con la imagen `bash:3.2` de Docker. Desde Git Bash, con
+  `MSYS_NO_PATHCONV=1` delante de `docker run`: si no, convierte las rutas del contenedor
+  (`/s/x.sh` → `S:/x.sh`).
+- **Rutas no ASCII en `check.sh`.** git entrecomilla y escapa las rutas con caracteres no ASCII
+  (`core.quotePath`), y así no coincidían con las expresiones del script: un `añadir.ts` se saltaba
+  el lint del modo rápido. Por eso `check.sh` envuelve git con `-c core.quotePath=false`.
 - **Probar un hook a mano en Windows.** Las rutas del JSON de entrada van en formato Windows
   (`cygpath -m`). Con `/c/...`, `post-edit` cree que el fichero está fuera del repo y no hace nada.
 - **`--end-of-line auto` en `post-edit`.** Con `core.autocrlf=true`, pasar los CRLF de la copia de
