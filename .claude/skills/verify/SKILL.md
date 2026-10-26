@@ -24,7 +24,9 @@ bash .claude/skills/verify/scripts/check.sh full   # los cinco gates, e2e inclui
 - Manda el exit code. Si un paso falla, se corrige la causa y se vuelve a ejecutar.
 - Prohibido para conseguir el verde: relajar o borrar un test cuyo comportamiento esperado no ha
   cambiado, añadir `.skip`, suprimir lint o tipos, o subir umbrales.
-- Antes de dar por bueno un fallo extraño, mirar "Gotchas" en `AGENTS.md` (falsos positivos conocidos).
+- Antes de dar por bueno un fallo extraño, mirar "Gotchas" en `CLAUDE.md` (falsos positivos conocidos).
+- El paso "Instrucciones" (`check-instructions.mjs`) mide el presupuesto de `CLAUDE.md` y
+  `.claude/rules/`: si falla, se mueve a una regla con `paths` o a `docs/` lo situacional, no se sube el límite.
 
 ## 2. Diff
 
@@ -38,13 +40,16 @@ Leer `git diff $(git merge-base HEAD origin/main)` entero y contrastarlo con lo 
 
 ## 3. Reglas del repo que ESLint no cubre
 
-Solo las que toque el diff (detalle en `AGENTS.md`):
+Solo las que toque el diff (detalle en `CLAUDE.md` y en `.claude/rules/`). Las reglas con `paths`
+no tienen por qué estar en contexto: lee el frontmatter de cada `.claude/rules/*.md` y lee entera
+cada una con algún glob que coincida con un fichero del diff.
 
 - Lógica nueva con su test en el nivel de su capa ("Alcance de testing"). Sin él, no está hecho.
 - `@x/<nombre>` lo importa solo el slice `<nombre>`.
 - Tipos de dominio con `z.infer` desde el schema de `entities/`, sin interfaces duplicadas.
-- Evento de analytics nuevo o con payload distinto → tabla de "Convenciones" actualizada. Patrón
-  nuevo que otros repetirán → línea nueva en "Convenciones".
+- Evento de analytics nuevo o con payload distinto → tabla de `.claude/rules/analytics.md`
+  actualizada. Patrón nuevo que otros repetirán → línea nueva en la regla cuyos `paths` lo cubren
+  (o en "Convenciones" de `CLAUDE.md`, si es transversal).
 - `DevToolsPanel` siempre visible: nada lo condiciona al entorno.
 - Toasts solo con Sileo, desde `features/*/model`.
 - `docs/SPEC.md` y `README.md` al día si el cambio les afecta.

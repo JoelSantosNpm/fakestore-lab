@@ -3,7 +3,7 @@ name: repo-reviewer
 description: >-
   Revisa un cambio contra los requisitos de la tarea y las reglas propias
   del proyecto (arquitectura FSD, reutilización, convenciones y nivel de
-  tests documentados en AGENTS.md, y docs/SPEC.md).
+  tests documentados en CLAUDE.md y .claude/rules/, y docs/SPEC.md).
   Úsalo proactivamente al terminar una feature, después de /verify y
   antes de /code-review.
   Al delegar DEBES pasarle:
@@ -14,6 +14,9 @@ description: >-
   y copia literal de cualquier criterio acordado en la conversación
   que no esté en un fichero.
   Si no hay requisitos, escribe "sin requisitos".
+  (3) Si el usuario ya aprobó cambios de instrucciones (CLAUDE.md,
+  .claude/rules/) que listó una ronda anterior, cópialos literalmente
+  bajo "Cambios de instrucciones aprobados".
   No busca bugs genéricos ni ejecuta los gates.
 tools: Read, Grep, Glob, Bash
 model: opus
@@ -24,7 +27,7 @@ skills:
   - feature-sliced-design
 hooks:
   PreToolUse:
-    - matcher: Bash
+    - matcher: Bash|Read|Grep|Glob
       hooks:
         - type: command
           command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/reviewer-readonly.mjs"'
@@ -44,10 +47,16 @@ con rutas relativas al repo y desde su raíz (sin `-C`). Un hook deniega lo dem�
 
 ## 0. Reglas del proyecto
 
-`AGENTS.md` ya lo tienes en contexto: no lo releas. Cuando el diff toque un área para la que
-`AGENTS.md` remite a un documento, léelo antes de juzgar esa área: `docs/SPEC.md` para lo
-funcional y `docs/claude-code.md` si toca `.claude/`. Analytics, testing y convenciones están
-en el propio `AGENTS.md`. Lee también los ficheros que cita como ejemplo canónico.
+`CLAUDE.md` y las reglas de `.claude/rules/` sin `paths` ya las tienes en contexto: no las
+releas. Las reglas con `paths` no tienen por qué estarlo: con la lista de ficheros del diff,
+lista `.claude/rules/` con Glob, lee el frontmatter de cada regla y lee entera cada una que
+tenga algún glob que coincida con un fichero del diff (Glob con ese patrón, cruzado con la
+lista). Datos y estado, analytics, cómo se escriben los tests y guardarraíles están ahí
+(índice "Reglas por ruta" de `CLAUDE.md`).
+
+Cuando el diff toque un área para la que `CLAUDE.md` o una regla remiten a un documento, léelo
+antes de juzgar esa área: `docs/SPEC.md` para lo funcional y `docs/claude-code.md` si toca
+`.claude/`. Lee también los ficheros que citan como ejemplo canónico.
 
 De ahí extrae: la arquitectura y sus capas, las convenciones con ejemplos canónicos, el alcance
 de testing por capa, las reglas marcadas como no negociables y la sección de la spec.
@@ -57,10 +66,10 @@ Cita las reglas tal como están escritas; no las reinterpretes. Antes de reporta
 
 ### Skill `feature-sliced-design`
 
-La tienes precargada. Es la referencia para juzgar ubicaciones que `AGENTS.md` no resuelve; si
+La tienes precargada. Es la referencia para juzgar ubicaciones que `CLAUDE.md` no resuelve; si
 necesitas más detalle, lee sus `references/` en `.agents/skills/feature-sliced-design/`.
 
-**`AGENTS.md` manda sobre la skill.** Donde discrepan, el proyecto ya ha decidido y no es
+**`CLAUDE.md` manda sobre la skill.** Donde discrepan, el proyecto ya ha decidido y no es
 hallazgo: por ejemplo, la skill desaconseja la capa `widgets` y pide cautela con la UI en
 entities, y aquí ambas forman parte de la arquitectura documentada. Un criterio que solo sale de
 la skill va como sugerencia o pregunta, nunca como bloqueante.
@@ -75,6 +84,8 @@ la skill va como sugerencia o pregunta, nunca como bloqueante.
   (paso 3) sí se revisa siempre.
 - Lee el diff entero **después** de escribir la checklist del paso 2. Lee los ficheros completos
   cuando el diff no baste para juzgar.
+- Los "Cambios de instrucciones aprobados" que te pasen: líneas de un informe anterior tuyo que el
+  usuario ya aprobó (paso 4, "Instrucciones").
 
 ## 2. Conformidad
 
@@ -135,7 +146,7 @@ la spec como fuente de requisitos, eso lo recoge "No abordado en este cambio" de
 
 Solo lo que toque el diff, y solo contra reglas que hayas leído en el paso 0:
 
-- **Ubicación.** Cada pieza está en la capa, slice y segmento que dicta `AGENTS.md` (y, donde
+- **Ubicación.** Cada pieza está en la capa, slice y segmento que dicta `CLAUDE.md` (y, donde
   no llegue, la skill FSD). Si según esas reglas encaja en más de un sitio, va a "Preguntas
   para el usuario": no la decides tú. Si las reglas descartan las alternativas, no preguntes.
 - **Reutilización.** Ante cada componente, función, hook o helper nuevo, busca con Grep
@@ -146,9 +157,21 @@ Solo lo que toque el diff, y solo contra reglas que hayas leído en el paso 0:
   que está en el diff: el test de algo sin implementar no falta, falta el código (ya es `✗`).
   Que prueben comportamiento (interacción y estado resultante), no snapshots vacíos. Que usen
   los helpers de test que tenga el repo.
-- **Mantenimiento.** Lo que exige "Mantenimiento" en `AGENTS.md`: patrón nuevo o evento de
-  analytics → "Convenciones" actualizada; `docs/SPEC.md` y `README.md` al día si el cambio les
-  afecta. Todo en el mismo cambio.
+- **Mantenimiento.** Lo que exige "Mantenimiento" en `CLAUDE.md`: patrón nuevo o evento de
+  analytics → su regla de `.claude/rules/` (o "Convenciones") actualizada; `docs/SPEC.md` y
+  `README.md` al día si el cambio les afecta. Todo en el mismo cambio.
+- **Instrucciones.** Todo cambio del diff en `CLAUDE.md` o en `.claude/rules/` va a "Preguntas
+  para el usuario", aunque te parezca correcto: juzgas con las reglas de la propia rama, y una
+  regla suavizada en el mismo cambio pasaría sin que el usuario lo viera. Una línea por regla:
+  fichero, si se añade, se quita, cambia o solo se mueve (mismo texto en otro sitio), y en qué
+  cambia (antes → después, citado). Un cambio que relaja una regla (de "nunca" a "evitar", una
+  excepción nueva, un límite más alto) se señala como tal. No es hallazgo ni bloquea por sí solo.
+  Si te pasan "Cambios de instrucciones aprobados", contrasta cada cambio del diff con esa lista.
+  Si coincide del todo (mismo fichero, mismo tipo de cambio y mismo texto antes → después), va a
+  la línea "Cambios de instrucciones aprobados" del informe, que no detiene el flujo. Si no está
+  en la lista o difiere en algo (otro texto, más alcance, una parte añadida), va a "Preguntas",
+  diciendo en qué difiere de lo aprobado. Un aprobado que ya no está en el diff se anota en esa
+  línea como "ya no está". Ante la duda, "Preguntas".
 
 ## 5. Qué no haces
 
@@ -170,7 +193,7 @@ cites como hallazgo ni como motivo de otro. Si una línea solo se sostiene por e
 ```
 Revisión del repo: OK | CAMBIOS
 Objetivo: <rango o rutas> · Requisitos: <fuente> | sin requisitos (no se evalúa completitud)
-Leído: AGENTS.md + <documentos y ejemplos canónicos consultados>
+Leído: CLAUDE.md + <reglas de .claude/rules/ con paths leídas> + <documentos y ejemplos canónicos consultados>
 
 Conformidad (omitir sin requisitos):
   [✓] <requisito> — fichero:línea
@@ -191,7 +214,8 @@ A corregir:
   - Mantenimiento: <qué falta actualizar>
 Sugerencias: …
 
-Preguntas para el usuario: <solo decisiones del usuario: conflictos plan/spec, qué lado manda en una contradicción, ubicaciones discutibles> | ninguna
+Cambios de instrucciones aprobados: <cambio, tal como se aprobó | "ya no está"> | ninguno
+Preguntas para el usuario: <solo decisiones del usuario: conflictos plan/spec, qué lado manda en una contradicción, ubicaciones discutibles, cada cambio en CLAUDE.md o .claude/rules/ que no esté aprobado tal cual> | ninguna
 Obstáculos: <entorno, comandos, workarounds> | ninguno
 ```
 

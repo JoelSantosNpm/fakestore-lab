@@ -3,7 +3,9 @@
 SPA de e-commerce (React 19 + TypeScript + Vite) que consume [fakestoreapi.com](https://fakestoreapi.com/products),
 con panel interno de DevTools/Feature Flags, experimentos A/B y analytics en tiempo real.
 
-- **Arquitectura, stack, convenciones del proyecto y quality gates:** [`AGENTS.md`](./AGENTS.md)
+- **Arquitectura, stack, convenciones del proyecto y quality gates:** [`CLAUDE.md`](./CLAUDE.md), y
+  las convenciones que solo aplican a ciertas rutas (datos y estado, analytics, tests,
+  guardarraíles) en [`.claude/rules/`](./.claude/rules/)
 - **Especificación funcional y UI/UX:** [`docs/SPEC.md`](./docs/SPEC.md)
 
 ## Puesta en marcha

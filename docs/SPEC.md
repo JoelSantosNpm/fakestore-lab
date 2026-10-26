@@ -6,7 +6,7 @@ Aplicación SPA de E-Commerce desarrollada en React 19, TypeScript y Vite, estru
 
 ---
 
-> El stack tecnológico, arquitectura FSD, CI y testing viven en `AGENTS.md` (raíz del repo) — no se duplican aquí.
+> El stack tecnológico, arquitectura FSD, CI y testing viven en `CLAUDE.md` (raíz del repo) y en `.claude/rules/` — no se duplican aquí.
 
 ## 2. Especificación Detallada de UI/UX & Layouts
 

@@ -2,8 +2,16 @@
 // Tests de caja negra de los hooks de Claude Code (.claude/hooks): se lanzan como lo hace el
 // harness, con el JSON del evento por stdin, y se comprueba su salida.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -262,6 +270,77 @@ describe('reviewer-readonly (PreToolUse del subagente repo-reviewer)', () => {
   ])('deniega `%s`', (command) => {
     expect(decide(command)).toBe('deny');
   });
+
+  describe('Read, Grep y Glob: nada del catálogo de casos sembrados', () => {
+    // base/ contiene el repo, el catálogo (sembrados/) y otra carpeta de fuera (planes/).
+    let base: string;
+    let repo: string;
+    const read = (tool: string, toolInput: object, catalog = path.join(base, 'sembrados')) =>
+      runHook(
+        'reviewer-readonly.mjs',
+        { tool_name: tool, tool_input: toolInput },
+        { CLAUDE_PROJECT_DIR: repo, CLAUDE_SEEDED_CASES_DIR: catalog },
+      ).hookSpecificOutput?.permissionDecision ?? 'pass';
+
+    beforeEach(() => {
+      base = mkdtempSync(path.join(tmpdir(), 'reviewer-files-'));
+      repo = path.join(base, 'repo');
+      mkdirSync(path.join(repo, 'src'), { recursive: true });
+      mkdirSync(path.join(base, 'sembrados', 'fakestore-lab'), { recursive: true });
+      writeFileSync(path.join(base, 'sembrados', 'fakestore-lab', 'casos.md'), '# casos\n');
+      mkdirSync(path.join(base, 'planes'));
+      writeFileSync(path.join(base, 'planes', 'feature.md'), '# plan\n');
+      // Un enlace dentro del repo al catálogo ('junction': en Windows no pide permisos).
+      symlinkSync(path.join(base, 'sembrados'), path.join(repo, 'enlace'), 'junction');
+    });
+    afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+    it.each([
+      ['Read', { file_path: 'CLAUDE.md' }],
+      ['Read', { file_path: 'src/main.tsx' }],
+      ['Read', { file_path: '../planes/feature.md' }],
+      ['Grep', { pattern: 'track', path: 'src' }],
+      ['Grep', { pattern: 'track' }],
+      ['Grep', { pattern: 'plan', path: '../planes' }],
+      ['Glob', { pattern: '.claude/rules/**/*.md' }],
+      ['Glob', { pattern: '**/*.test.ts', path: 'src' }],
+      ['Glob', { pattern: '{src,e2e}/**/*.ts' }],
+      ['Glob', { pattern: '../planes/*.md' }],
+    ])('deja pasar %s %j', (tool, toolInput) => {
+      expect(read(tool, toolInput)).toBe('pass');
+    });
+
+    it('deja pasar un plan fuera del repo por ruta absoluta (p. ej. ~/.claude/plans/)', () => {
+      expect(read('Read', { file_path: path.join(base, 'planes', 'feature.md') })).toBe('pass');
+    });
+
+    it.each([
+      ['Read', { file_path: '../sembrados/fakestore-lab/casos.md' }],
+      ['Read', { file_path: 'enlace/fakestore-lab/casos.md' }],
+      ['Grep', { pattern: 'caso', path: '../sembrados' }],
+      ['Grep', { pattern: 'caso', path: '..' }],
+      ['Grep', { pattern: 'caso', path: 'enlace' }],
+      ['Glob', { pattern: '../sembrados/**' }],
+      ['Glob', { pattern: '**/*.md', path: '..' }],
+      ['Glob', { pattern: '*.md', path: 'enlace/fakestore-lab' }],
+      ['Glob', { pattern: '{../sembrados,src}/**/*.md' }],
+      ['Glob', { pattern: 'src/*/../../../sembrados/*.md' }],
+    ])('deniega %s %j', (tool, toolInput) => {
+      expect(read(tool, toolInput)).toBe('deny');
+    });
+
+    it('deniega el catálogo por ruta absoluta y con ~ (su ubicación por defecto)', () => {
+      expect(
+        read('Read', { file_path: path.join(base, 'sembrados', 'fakestore-lab', 'casos.md') }),
+      ).toBe('deny');
+      const home = path.join(homedir(), '.claude-seeded-cases');
+      expect(
+        read('Read', { file_path: '~/.claude-seeded-cases/fakestore-lab/casos.md' }, home),
+      ).toBe('deny');
+      expect(read('Glob', { pattern: '~/.claude-seeded-cases/**' }, home)).toBe('deny');
+      expect(read('Grep', { pattern: 'caso', path: '~' }, home)).toBe('deny');
+    });
+  });
 });
 
 describe('post-edit (PostToolUse)', () => {
@@ -315,11 +394,16 @@ describe('stop-gate (Stop)', { timeout: 20_000 }, () => {
   let gateLog: string;
 
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo });
-  const gateRuns = () => readFileSync(gateLog, 'utf8').split('\n').filter(Boolean).length;
+  const runs = (kind: string) =>
+    readFileSync(gateLog, 'utf8')
+      .split('\n')
+      .filter((line) => line === kind).length;
+  const gateRuns = () => runs('gate');
   const env = (gateExit = 0) => ({
     CLAUDE_PROJECT_DIR: repo,
     CLAUDE_HOOKS_STATE_DIR: path.join(base, 'state'),
-    CLAUDE_HOOKS_GATE_CMD: `node "${path.join(base, 'gate.mjs')}"`,
+    CLAUDE_HOOKS_GATE_CMD: `node "${path.join(base, 'gate.mjs')}" gate`,
+    CLAUDE_HOOKS_INSTRUCTIONS_CMD: `node "${path.join(base, 'gate.mjs')}" instructions`,
     GATE_LOG: gateLog,
     GATE_EXIT: String(gateExit),
   });
@@ -338,11 +422,12 @@ describe('stop-gate (Stop)', { timeout: 20_000 }, () => {
     gateLog = path.join(base, 'gate.log');
     mkdirSync(repo);
     writeFileSync(gateLog, '');
-    // Sustituye a check.sh: apunta cada ejecución y sale con el código que pida el test.
+    // Sustituye a check.sh (gate) y a check-instructions.mjs (instructions): apunta cada ejecución
+    // y sale con el código que pida el test.
     writeFileSync(
       path.join(base, 'gate.mjs'),
       "import { appendFileSync } from 'node:fs';\n" +
-        "appendFileSync(process.env.GATE_LOG, 'run\\n');\n" +
+        'appendFileSync(process.env.GATE_LOG, process.argv[2] + "\\n");\n' +
         "console.log('━━━ vitest: FALLA');\n" +
         'process.exit(Number(process.env.GATE_EXIT));\n',
     );
@@ -453,6 +538,35 @@ describe('stop-gate (Stop)', { timeout: 20_000 }, () => {
     writeFileSync(path.join(repo, 'a.ts'), 'export const a = 3;\n');
     expect(stop(1).decision).toBe('block');
     expect(gateRuns()).toBe(2);
+  });
+
+  it('si desde el último verde solo cambian CLAUDE.md o .claude/rules/, solo mide su presupuesto', () => {
+    writeFileSync(path.join(repo, 'a.ts'), 'export const a = 2;\n');
+    expect(stop(0)).toEqual({});
+    expect(gateRuns()).toBe(1);
+
+    writeFileSync(path.join(repo, 'CLAUDE.md'), '# instrucciones\n');
+    const red = stop(1);
+    expect(red.decision).toBe('block');
+    expect(red.reason).toContain('check-instructions.mjs');
+    expect(runs('instructions')).toBe(1);
+
+    mkdirSync(path.join(repo, '.claude/rules'), { recursive: true });
+    writeFileSync(path.join(repo, '.claude/rules/testing.md'), '# tests\n');
+    writeFileSync(path.join(repo, 'NOTES.md'), '# notas\n');
+    expect(stop(0, true)).toEqual({});
+    expect(runs('instructions')).toBe(2);
+    expect(gateRuns()).toBe(1);
+  });
+
+  it('con CLAUDE.md y código cambiados ejecuta el gate rápido completo', () => {
+    writeFileSync(path.join(repo, 'a.ts'), 'export const a = 2;\n');
+    expect(stop(0)).toEqual({});
+    writeFileSync(path.join(repo, 'CLAUDE.md'), '# instrucciones\n');
+    writeFileSync(path.join(repo, 'a.ts'), 'export const a = 3;\n');
+    expect(stop(1).reason).toContain('El gate rápido');
+    expect(gateRuns()).toBe(2);
+    expect(runs('instructions')).toBe(0);
   });
 
   it('commitear a mitad de turno no esquiva el gate, y commitear lo ya verificado no lo repite', () => {

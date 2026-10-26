@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Stop: no deja cerrar el turno con el código en rojo. Ejecuta el modo rápido de la skill verify
 // (check.sh) solo si el contenido del repo ha cambiado desde la última vez que pasó, y antes avisa
-// (una vez) de ficheros basura sin trackear. Si solo ha cambiado documentación, no lo ejecuta.
+// (una vez) de ficheros basura sin trackear. Si solo ha cambiado documentación, no lo ejecuta; si
+// entre ella están las instrucciones (CLAUDE.md, .claude/rules/), solo comprueba su presupuesto.
 // Bloquea como mucho MAX_BLOCKS veces por turno; después deja parar y avisa al usuario. Si el gate
 // vuelve a verde tras 2 o más fallos, pide una vez que se valore añadir la lección a Gotchas.
-//   CLAUDE_HOOKS_STATE_DIR  dónde guardar el estado (por defecto node_modules/.cache/claude-hooks)
-//   CLAUDE_HOOKS_GATE_CMD   comando que sustituye a check.sh (tests)
+//   CLAUDE_HOOKS_STATE_DIR          dónde guardar el estado (por defecto node_modules/.cache/claude-hooks)
+//   CLAUDE_HOOKS_GATE_CMD           comando que sustituye a check.sh (tests)
+//   CLAUDE_HOOKS_INSTRUCTIONS_CMD   comando que sustituye a check-instructions.mjs (tests)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -136,7 +138,8 @@ if (junk.length && junkKey !== state.junkWarned) {
 }
 
 // Si desde el último árbol en verde solo ha cambiado documentación, check.sh no tiene nada que
-// comprobar (ni typecheck ni ESLint ni Vitest miran los .md).
+// comprobar (ni typecheck ni ESLint ni Vitest miran los .md). Las instrucciones de Claude Code sí
+// tienen un control propio, el presupuesto de check-instructions: entonces se ejecuta solo ese.
 const changedSinceVerified = () => {
   try {
     return git(['diff', '--name-only', state.verified, tree]).split('\n').filter(Boolean);
@@ -144,11 +147,17 @@ const changedSinceVerified = () => {
     return []; // el árbol verificado ya no existe (git gc): se ejecuta el gate
   }
 };
+const isInstructions = (file) =>
+  file === 'CLAUDE.md' || (file.startsWith('.claude/rules/') && file.endsWith('.md'));
+let onlyInstructions = false;
 if (state.verified) {
   const changed = changedSinceVerified();
   if (changed.length && changed.every((file) => file.endsWith('.md'))) {
-    writeState({ ...state, blocks: 0, red: 0, verified: tree });
-    process.exit(0);
+    if (!changed.some(isInstructions)) {
+      writeState({ ...state, blocks: 0, red: 0, verified: tree });
+      process.exit(0);
+    }
+    onlyInstructions = true;
   }
 }
 
@@ -158,9 +167,28 @@ const spawnOptions = {
   encoding: 'utf8',
   env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
 };
-const gate = process.env.CLAUDE_HOOKS_GATE_CMD
-  ? spawnSync(process.env.CLAUDE_HOOKS_GATE_CMD, { ...spawnOptions, shell: true })
-  : spawnSync('bash', ['.claude/skills/verify/scripts/check.sh'], spawnOptions);
+// Qué se ejecuta en cada modo, con el comando que lo sustituye en los tests y el motivo del bloqueo.
+const MODES = {
+  fast: {
+    override: process.env.CLAUDE_HOOKS_GATE_CMD,
+    command: ['bash', ['.claude/skills/verify/scripts/check.sh']],
+    failure:
+      `El gate rápido (check.sh: typecheck, eslint y vitest de lo cambiado) falla. Corrige la causa; ` +
+      `está prohibido relajar o borrar tests, añadir .skip o suprimir lint/tipos para ponerlo en verde.`,
+  },
+  instructions: {
+    override: process.env.CLAUDE_HOOKS_INSTRUCTIONS_CMD,
+    command: [process.execPath, ['.claude/skills/verify/scripts/check-instructions.mjs']],
+    failure:
+      `El presupuesto de las instrucciones (check-instructions.mjs: CLAUDE.md y .claude/rules/) ` +
+      `falla. Mueve a una regla con paths o a docs/ lo que solo importa en un caso concreto; no ` +
+      `subas los límites.`,
+  },
+};
+const mode = MODES[onlyInstructions ? 'instructions' : 'fast'];
+const gate = mode.override
+  ? spawnSync(mode.override, { ...spawnOptions, shell: true })
+  : spawnSync(...mode.command, spawnOptions);
 
 if (gate.status === 0) {
   writeState({ ...state, blocks: 0, red: 0, verified: tree });
@@ -172,7 +200,7 @@ if (gate.status === 0) {
       reason:
         `[stop-gate] El gate estuvo en rojo ${state.red} intentos y ya pasa. Si la causa no era ` +
         `obvia (una trampa del repo, del entorno o de una librería; no un typo), añade una línea a ` +
-        `"Gotchas" de AGENTS.md con la causa y dónde se ve. Si fue trivial, no añadas nada y termina.`,
+        `"Gotchas" de CLAUDE.md con la causa y dónde se ve. Si fue trivial, no añadas nada y termina.`,
     });
   }
   process.exit(0);
@@ -184,8 +212,4 @@ const output = `${gate.stdout ?? ''}${gate.stderr ?? ''}${gate.error ? String(ga
   .split('\n')
   .slice(-OUTPUT_LINES)
   .join('\n');
-block(
-  `El gate rápido (check.sh: typecheck, eslint y vitest de lo cambiado) falla. Corrige la causa; ` +
-    `está prohibido relajar o borrar tests, añadir .skip o suprimir lint/tipos para ponerlo en verde.\n` +
-    output,
-);
+block(`${mode.failure}\n${output}`);

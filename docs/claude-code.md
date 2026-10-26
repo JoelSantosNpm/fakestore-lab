@@ -7,9 +7,11 @@ Code para entenderlo.
 
 ## Instrucciones frente a hooks
 
-`AGENTS.md` contiene las reglas del proyecto: usar pnpm, no romper las capas FSD, no dar nada por
-terminado sin pasar los tests… Claude las lee al empezar cada sesión, pero son **instrucciones**: el
-modelo puede olvidarlas en una sesión larga, interpretarlas mal o saltárselas por las prisas.
+`CLAUDE.md` y `.claude/rules/` contienen las reglas del proyecto: usar pnpm, no romper las capas
+FSD, no dar nada por terminado sin pasar los tests… Claude las lee al empezar cada sesión (o al
+tocar ciertos ficheros, ver "Instrucciones: CLAUDE.md y reglas por ruta"), pero son
+**instrucciones**: el modelo puede olvidarlas en una sesión larga, interpretarlas mal o
+saltárselas por las prisas.
 
 Un **hook** es un script que Claude Code ejecuta automáticamente en momentos concretos (antes de un
 comando, después de editar un fichero, al terminar). No depende de que el modelo se acuerde: lo
@@ -24,6 +26,51 @@ sobre él (ver "Subagentes").
 
 Lo que no se puede versionar y cada persona configura a mano (gitleaks, `core.hooksPath`, skills
 de terceros, ajustes de GitHub) está en [`docs/setup.md`](./setup.md), y `/check-setup` lo comprueba.
+
+## Instrucciones: CLAUDE.md y reglas por ruta
+
+`CLAUDE.md` (raíz) lleva lo que hace falta en cualquier tarea: contexto, stack, FSD, tipos,
+alcance de testing, gates, flujo, Gotchas y commits. Lo que solo importa al tocar ciertos
+ficheros va en `.claude/rules/<tema>.md`, con una lista de globs en `paths` en el frontmatter:
+
+```markdown
+---
+paths:
+  - 'src/**/model/**'
+---
+```
+
+Según la [documentación de memoria](https://code.claude.com/docs/en/memory), una regla con
+`paths` se carga cuando Claude lee, escribe o edita (Read, Write, Edit, o un `cat`/`head` de un
+fichero) algo que coincide con un glob, relativo a la raíz del repo; Glob y Grep no la cargan. Una
+regla sin `paths` se carga siempre, como `CLAUDE.md`. Por eso `CLAUDE.md` tiene un índice
+("Reglas por ruta") que dice qué regla leer al planificar, antes de abrir ningún fichero, y el
+`repo-reviewer` y `/verify` leen las que coinciden con el diff en vez de suponer que están en su
+contexto.
+
+**Presupuesto.** `check.sh` ejecuta `.claude/skills/verify/scripts/check-instructions.mjs` en sus
+dos modos, y falla si:
+
+- lo que se carga siempre (`CLAUDE.md` y las reglas sin `paths`) pasa de 200 líneas, la longitud
+  que recomienda la documentación por fichero;
+- una regla con `paths` pasa de 60 líneas (Claude Code corta las de más de 40.000 caracteres;
+  60 líneas es para que sigan siendo una lista de convenciones, no un manual);
+- un glob no coincide con ningún fichero versionado o nuevo sin ignorar: tras un renombrado, la
+  regla dejaría de cargarse sin que nadie lo note;
+- una regla no aparece en la sección "Reglas por ruta" de `CLAUDE.md`, o esa sección nombra una
+  regla que no existe.
+
+Su test de caja negra es `test/check-instructions.test.ts`. El matcher de globs del script cubre
+lo que documenta Claude Code (`**`, `*`, `?`, `[…]` y llaves): comprueba que el glob sigue
+mordiendo, no replica el de Claude Code.
+
+**Cambios en las instrucciones.** `CLAUDE.md` y `.claude/rules/` no piden confirmación al
+editarse (el flujo los toca a menudo). En su lugar, el `repo-reviewer` lista en "Preguntas para el
+usuario" cada regla que el diff añade, quita, cambia o mueve: revisa con las reglas de la propia
+rama, y una regla suavizada en el mismo cambio pasaría sin que la vieras. Para que eso no pare el
+flujo en cada ronda, cuando apruebas esos cambios Claude se los pasa literalmente al relanzarlo
+como "Cambios de instrucciones aprobados"; el revisor los mueve a una línea propia que no detiene
+el flujo, y solo un cambio nuevo o distinto de lo aprobado vuelve a "Preguntas".
 
 ## Dónde actúa cada uno en un turno
 
@@ -66,7 +113,7 @@ o envuelto (`bash -c "…"`), y no se confunde con lo que va dentro de un mensaj
 
 **Por qué existe.** Un agente con acceso a la terminal puede borrar trabajo sin commitear, reescribir
 la historia de `main` o generar un `package-lock.json` que desincroniza las dependencias. Son errores
-caros y, a veces, irreversibles. La regla de pnpm ya estaba en `AGENTS.md` y aquí se hace cumplir;
+caros y, a veces, irreversibles. La regla de pnpm ya estaba en `CLAUDE.md` y aquí se hace cumplir;
 la de no saltarse hooks solo existe aquí.
 
 **Qué verás.** Si deniega, Claude recibe el motivo y, si la hay, la alternativa (por ejemplo, "usa
@@ -114,12 +161,14 @@ pero había que acordarse de invocarla.
   recibir tu mensaje) y el código no es el mismo que ya pasó. Un turno de solo preguntas no ejecuta
   nada, aunque tengas trabajo tuyo a medias en rojo. Si desde la última vez que pasó solo ha
   cambiado documentación (`.md`), tampoco; pero si hay código sin verificar (también el tuyo), un
-  turno que solo toque `.md` sí lo ejecuta.
+  turno que solo toque `.md` sí lo ejecuta. Si entre esa documentación están `CLAUDE.md` o
+  `.claude/rules/`, ejecuta solo `check-instructions.mjs` (el presupuesto de las instrucciones), en
+  menos de un segundo.
 - Bloquea como mucho 3 veces por turno, contando el aviso de ficheros basura. Si sigue en rojo, deja
   terminar y te avisa con un mensaje, para no entrar en un bucle con un fallo que necesita tu
   decisión.
 - Si el gate falló 2 o más veces en el turno antes de pasar, le pide a Claude una sola vez (con un
-  bloqueo más, fuera de esos 3) que valore anotar la causa en "Gotchas" de `AGENTS.md`. Es el
+  bloqueo más, fuera de esos 3) que valore anotar la causa en "Gotchas" de `CLAUDE.md`. Es el
   momento en que mejor la conoce; después, al compactar la conversación, ese detalle se pierde.
 
 **Qué verás.** Si todo pasa, nada (la primera vez tarda unos 35 s). Si falla, verás que Claude
@@ -142,7 +191,8 @@ foto y, si Claude no cambia nada en el turno, el gate no corre.
   mano (solo lo cambia `pnpm`).
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
   `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `test/git-hooks.test.ts`,
-  `test/check-setup.test.ts`, `.claude/settings.json`, `.claude/hooks/`, las skills `verify` y
+  `test/check-setup.test.ts`, `test/check-instructions.test.ts`, `.claude/settings.json`,
+  `.claude/hooks/`, las skills `verify` y
   `check-setup`, los subagentes de `.claude/agents/`, los hooks de git de `.githooks/` y
   `.github/workflows/`.
 
@@ -226,6 +276,10 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
   nueva que sus entradas, así que git se fía de su caché de tamaño y fecha. Un fichero reescrito con
   el mismo tamaño en el mismo segundo pasaba por no modificado ("racy git"). Fallaba de forma
   intermitente en CI (Linux) y no se reproduce en Windows.
+- **Pendiente: el stop-gate trata como documentación `.claude/agents/*.md` y los `SKILL.md`.** Si
+  desde el último verde solo cambian esos ficheros, no verifica nada, aunque su frontmatter declare
+  hooks y herramientas (un matcher roto deja al revisor sin su hook de solo lectura). Se arregla en
+  una rama aparte, con su test en `test/claude-hooks.test.ts`.
 
 ## Skills
 
@@ -258,7 +312,7 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
 
 Un **subagente** es otra instancia de Claude con su propio prompt, herramientas y modelo, a la que la
 sesión principal le encarga una tarea y de la que solo recibe el resultado. Se declara en un
-Markdown de `.claude/agents/` y carga `AGENTS.md` igual que la sesión principal.
+Markdown de `.claude/agents/` y carga `CLAUDE.md` igual que la sesión principal.
 
 ### repo-reviewer — revisión de las reglas propias del repo
 
@@ -267,8 +321,11 @@ sección de `docs/SPEC.md`) en una checklist antes de mirar el código, y marca 
 cumplido, parcial, ausente o no verificable leyendo código. Lista también lo que el diff cambia
 sin que ningún requisito lo pida. Después revisa lo que solo sabe este proyecto: si cada pieza
 está en la capa y el segmento FSD correctos, si se ha reutilizado lo que ya existe en `shared/`,
-si se siguen los ejemplos canónicos de "Convenciones" y si los tests están en el nivel que pide
-"Alcance de testing". Devuelve un informe con bloqueantes, cosas a corregir, sugerencias,
+si se siguen los ejemplos canónicos de "Convenciones" y de las reglas de `.claude/rules/` (lee
+las que coinciden con el diff, porque las de `paths` no tienen por qué estar en su contexto) y si
+los tests están en el nivel que pide "Alcance de testing". Cada cambio del diff en `CLAUDE.md` o
+`.claude/rules/` lo lista en "Preguntas para el usuario" ("Cambios en las instrucciones", más
+arriba). Devuelve un informe con bloqueantes, cosas a corregir, sugerencias,
 preguntas y lo que no puede verificar leyendo código (comportamiento visual o en ejecución), que
 es informativo y no bloquea. "Bloqueantes" y "A corregir" son la lista completa de lo que hay que tocar: un
 requisito ausente o parcial y una contradicción con la spec se repiten ahí como una línea que
@@ -277,7 +334,8 @@ remite a su sección. Solo da OK si las dos están vacías; las sugerencias no c
 **Qué hay que pasarle.** El objetivo (rango de commits o rutas; de un PR, el rango de su rama,
 porque no accede a GitHub) y los requisitos: la ruta del plan o la sección de SPEC, más la copia
 literal de lo acordado en la conversación que no esté en ningún fichero. Si la tarea solo cubre
-parte de una sección de SPEC, hay que decir qué parte. Lo pide su `description`, porque el
+parte de una sección de SPEC, hay que decir qué parte. Si ya aprobaste cambios de instrucciones
+de una ronda anterior, también esas líneas, copiadas tal cual. Lo pide su `description`, porque el
 subagente no ve la conversación.
 
 **Solo lo que es de esta tarea.** Si la única fuente es una sección de SPEC, lo que el diff no
@@ -291,8 +349,8 @@ flujos) contradice lo que describe `docs/SPEC.md`. Lo que la spec describe y el 
 es contradicción. Una contradicción impide el OK. Si no está claro si falla el código o la spec
 está desactualizada, pregunta cuál manda.
 
-**Skill FSD.** Lleva precargada `feature-sliced-design` para juzgar ubicaciones que `AGENTS.md`
-no resuelve. Si discrepan, manda `AGENTS.md`: la skill desaconseja la capa `widgets` y la UI en
+**Skill FSD.** Lleva precargada `feature-sliced-design` para juzgar ubicaciones que `CLAUDE.md`
+no resuelve. Si discrepan, manda `CLAUDE.md`: la skill desaconseja la capa `widgets` y la UI en
 entities, y aquí las dos son decisión del proyecto. Lo que solo sale de la skill nunca es
 bloqueante.
 
@@ -310,7 +368,11 @@ tarda más que `/verify` rápido.
 `reviewer-readonly` (declarado en el frontmatter del agente, así que solo actúa sobre él). Aprueba
 sin diálogo los git de consulta (`diff`, `log`, `show`, `status`…) y deniega todo lo demás. Así
 no depende de que el modelo respete el prompt y no interrumpe con permisos en mitad de una
-revisión. `bash-guard` sigue actuando por encima.
+revisión. `bash-guard` sigue actuando por encima. El mismo hook le deniega `Read`, `Grep` y `Glob`
+sobre el catálogo de casos sembrados (ver "Casos sembrados"): leer dentro de él, por ruta
+absoluta, `~`, `..` o un enlace, o buscar desde una carpeta que lo contiene (`~`, `..`, un `..` tras
+un comodín o una alternativa de llaves). El resto de rutas de fuera del repo, como un plan en
+`~/.claude/plans/`, sí las lee.
 
 Como su "sí" se ejecuta sin preguntar, es estricto. Solo acepta caracteres que la shell no
 reinterpreta: nada de comillas, `\`, llaves (salvo las de reflog, `@{u}` o `HEAD@{1}`, que bash no
@@ -333,7 +395,7 @@ recibe git; con comillas, `git diff "--output=x"` escribiría un fichero. Ademá
 Si amplías la lista de subcomandos u opciones, añade al test el caso de escritura o lectura
 correspondiente.
 
-**Qué hace Claude con el informe** ("Flujo de trabajo" en `AGENTS.md`). Si "Preguntas para el
+**Qué hace Claude con el informe** ("Flujo de trabajo" en `CLAUDE.md`). Si "Preguntas para el
 usuario" no está vacía o hay una contradicción marcada "alinear uno de los dos", para y te
 pregunta antes de corregir: esas decisiones (p. ej. si algo es widget o feature, o si manda el
 código o la spec) son tuyas. Lo que el revisor no puede verificar leyendo código no detiene el
@@ -341,19 +403,34 @@ flujo, pero al cerrar la feature Claude te lista los ítems de "No verificable l
 que los compruebes a mano. Si no hay nada que decidir, corrige todo "Bloqueantes" y "A corregir", pasa `/verify` y vuelve a lanzar el
 revisor hasta que dé OK. Si tras dos rondas sigue en CAMBIOS, o Claude discrepa de un hallazgo, para
 y te consulta en vez de seguir iterando. Si un hallazgo no te convence, la regla se discute en
-`AGENTS.md`, no se ignora en silencio.
+`CLAUDE.md`, no se ignora en silencio.
+
+**Casos sembrados.** Un caso sembrado es un defecto que se introduce a propósito en un diff de
+prueba para comprobar que el revisor lo encuentra.
+
+- **Cuándo:** al cambiar el prompt del revisor, su hook o las reglas que aplica, y cuando un
+  informe haga dudar de que sigue viendo lo que debe.
+- **Cómo:** se siembra el defecto en la copia de trabajo, se lanza el revisor como en el flujo
+  (objetivo y requisitos) sin decirle qué hay sembrado, y se deshace el sembrado después.
+- **Qué comprobar:** que el informe señala el defecto en la sección que toca y con la severidad
+  esperada, y que no lo descarta como conocido. Si no lo encuentra, el fallo es del prompt: se
+  corrige y se repite el caso.
+
+El catálogo, con el texto exacto de cada sembrado y el resultado esperado, vive fuera del repo,
+en `~/.claude-seeded-cases/fakestore-lab/`: si estuviera en el repo, el revisor podría leerlo y
+reconocer el sembrado. `reviewer-readonly` le deniega leerlo.
 
 ## Añadir o cambiar un subagente
 
 1. Markdown en `.claude/agents/<nombre>.md` con frontmatter (`name`, `description`, `tools`…). La
    referencia de campos está en la [documentación de subagentes](https://code.claude.com/docs/en/sub-agents).
-2. Referenciar las secciones de `AGENTS.md` en vez de copiarlas: el subagente ya las carga, y una
+2. Referenciar las secciones de `CLAUDE.md` en vez de copiarlas: el subagente ya las carga, y una
    copia se desincroniza.
    Un hook que solo debe afectar al subagente se declara en su frontmatter (`hooks`), con el
    script en `.claude/hooks/` y su test como cualquier otro (ver "Añadir o cambiar un hook").
 3. Abrir una sesión nueva (los subagentes se cargan al arrancar) y comprobar que `@agent-<nombre>`
    autocompleta.
-4. Actualizar este documento y, si es un paso del flujo, "Flujo de trabajo" en `AGENTS.md`.
+4. Actualizar este documento y, si es un paso del flujo, "Flujo de trabajo" en `CLAUDE.md`.
 
 ## Añadir o cambiar un hook
 
