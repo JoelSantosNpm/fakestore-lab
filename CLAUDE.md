@@ -129,7 +129,9 @@ pnpm e2e          # e2e (Playwright; construye y sirve el build de producción c
 
 La skill `verify` los ejecuta con `.claude/skills/verify/scripts/check.sh`: rápido mientras se itera
 (typecheck, más eslint y `vitest related` de lo cambiado respecto a main) y `full` (los cinco) al
-cerrar. Además revisa el diff en busca de tests debilitados y de reglas que ESLint no cubre.
+cerrar. Los dos modos miden también el presupuesto de las instrucciones (`check-instructions.mjs`,
+ver "Mantenimiento"). Además revisa el diff en busca de tests debilitados y de reglas que ESLint no
+cubre.
 
 Gestor de paquetes: **pnpm** (versión en `packageManager`); nunca npm/yarn ni commitear `package-lock.json`: el lockfile es `pnpm-lock.yaml`.
 
