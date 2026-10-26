@@ -43,8 +43,9 @@ firmadas que las anteriores. Si `pnpm install` bloquea un paquete, ver
 
 Antes de pedir review deben pasar en local `typecheck`, `lint`, `lint:react`, `test` y `e2e`.
 `bash .claude/skills/verify/scripts/check.sh full` los ejecuta todos y resume el resultado (sin
-`full`, solo typecheck, ESLint y los tests de lo que cambia respecto a `main`). Es el script de la
-skill `verify` de Claude Code.
+`full`, solo typecheck, ESLint y los tests de lo que cambia respecto a `main`). Los dos modos miden
+además el presupuesto de `CLAUDE.md` y `.claude/rules/` y, si cambian, validan los subagentes y los
+`SKILL.md` con `claude plugin validate`. Es el script de la skill `verify` de Claude Code.
 
 Al trabajar con Claude Code, los hooks de `.claude/settings.json` aplican estas reglas
 automáticamente:

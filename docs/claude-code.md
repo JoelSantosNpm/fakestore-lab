@@ -163,7 +163,9 @@ pero había que acordarse de invocarla.
   cambiado documentación (`.md`), tampoco; pero si hay código sin verificar (también el tuyo), un
   turno que solo toque `.md` sí lo ejecuta. Si entre esa documentación están `CLAUDE.md` o
   `.claude/rules/`, ejecuta solo `check-instructions.mjs` (el presupuesto de las instrucciones), en
-  menos de un segundo.
+  menos de un segundo. Los subagentes (`.claude/agents/*.md`) y los `SKILL.md` no cuentan como
+  documentación: su frontmatter declara hooks y herramientas, así que ejecuta el modo rápido, que
+  los valida (ver "Añadir o cambiar un subagente").
 - Bloquea como mucho 3 veces por turno, contando el aviso de ficheros basura. Si sigue en rojo, deja
   terminar y te avisa con un mensaje, para no entrar en un bucle con un fallo que necesita tu
   decisión.
@@ -190,8 +192,9 @@ foto y, si Claude no cambia nada en el turno, el gate no corre.
   GitHub CLI, que en Windows está en `~/AppData/Roaming/GitHub CLI`); y editar `pnpm-lock.yaml` a
   mano (solo lo cambia `pnpm`).
 - **Pide confirmación:** editar los propios guardarraíles: `eslint.config.js`,
-  `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `test/git-hooks.test.ts`,
-  `test/check-setup.test.ts`, `test/check-instructions.test.ts`, `.claude/settings.json`,
+  `test/fsd-boundaries.test.ts`, `test/claude-hooks.test.ts`, `test/claude-agents.test.ts`,
+  `test/git-hooks.test.ts`, `test/check-setup.test.ts`, `test/check-instructions.test.ts`,
+  `.claude/settings.json`,
   `.claude/hooks/`, las skills `verify` y
   `check-setup`, los subagentes de `.claude/agents/`, los hooks de git de `.githooks/` y
   `.github/workflows/`. También lo que sostiene la seguridad sin ser código: `.gitignore` (qué
@@ -280,10 +283,6 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
   nueva que sus entradas, así que git se fía de su caché de tamaño y fecha. Un fichero reescrito con
   el mismo tamaño en el mismo segundo pasaba por no modificado ("racy git"). Fallaba de forma
   intermitente en CI (Linux) y no se reproduce en Windows.
-- **Pendiente: el stop-gate trata como documentación `.claude/agents/*.md` y los `SKILL.md`.** Si
-  desde el último verde solo cambian esos ficheros, no verifica nada, aunque su frontmatter declare
-  hooks y herramientas (un matcher roto deja al revisor sin su hook de solo lectura). Se arregla en
-  una rama aparte, con su test en `test/claude-hooks.test.ts`.
 
 ## Skills
 
@@ -304,7 +303,8 @@ prueba), se marca con un comentario `gitleaks:allow` en esa línea o con su huel
 ### Añadir una skill con script
 
 1. `SKILL.md` en `.claude/skills/<nombre>/` y el script en `scripts/`, en Node `.mjs` como los
-   hooks. Con `allowed-tools` limitado al script.
+   hooks. Con `allowed-tools` limitado al script. Cuando cambia un `SKILL.md`, `check.sh` (en
+   los dos modos) lo valida con `claude plugin validate .claude/skills`.
 2. `!.claude/skills/<nombre>/` en `.gitignore`, y en `eslint.config.js` sacarla de los ignorados
    (`!.claude/skills/<nombre>`): el bloque de scripts de skills ya la lintea.
 3. Test de caja negra en `test/<nombre>.test.ts`, con las herramientas externas sustituidas por
@@ -365,7 +365,7 @@ acaba de escribir el código.
 
 **Cómo se usa.** Es un paso del flujo (`/verify` → `repo-reviewer` → `/code-review` →
 `/verify full`) y Claude lo lanza solo al terminar una feature. También a mano:
-`@agent-repo-reviewer` o "usa el repo-reviewer sobre …". Corre con Opus y esfuerzo alto, así que
+con `@` y `repo-reviewer (agent)` en el autocompletado, o "usa el repo-reviewer sobre …". Corre con Opus y esfuerzo alto, así que
 tarda más que `/verify` rápido.
 
 **Solo lectura de verdad.** No tiene `Write` ni `Edit`, y su Bash pasa por su propio hook,
@@ -433,8 +433,15 @@ reconocer el sembrado. `reviewer-readonly` le deniega leerlo.
    cargadas en el subagente: si las necesita, que las lea él, como hace `repo-reviewer`.
    Un hook que solo debe afectar al subagente se declara en su frontmatter (`hooks`), con el
    script en `.claude/hooks/` y su test como cualquier otro (ver "Añadir o cambiar un hook").
-3. Abrir una sesión nueva (los subagentes se cargan al arrancar) y comprobar que `@agent-<nombre>`
-   autocompleta.
+   Que el matcher cubra las herramientas y que el script exista se comprueba en
+   `test/claude-agents.test.ts`. Cuando cambia un subagente, `check.sh` (en los dos modos) ejecuta
+   ese test y, si el CLI de `claude` está en el `PATH`, `claude plugin validate --strict .claude/agents`.
+3. Abrir una sesión nueva (los subagentes se cargan al arrancar) y comprobar que carga:
+   - al escribir `@` y parte del nombre, el autocompletado muestra `<nombre> (agent)`. Escrito a
+     mano, `@agent-<nombre>` solo sugiere ficheros, y `/agents` ya no abre el asistente (desde la
+     v2.1.198);
+   - `claude plugin validate .claude/agents` pasa: detecta un frontmatter YAML mal formado, que
+     hace que el subagente se omita sin aviso. No detecta un campo mal escrito ni un matcher roto.
 4. Actualizar este documento y, si es un paso del flujo, "Flujo de trabajo" en `CLAUDE.md`.
 
 ## Añadir o cambiar un hook
@@ -443,7 +450,8 @@ reconocer el sembrado. `reviewer-readonly` le deniega leerlo.
    entrada y salida de cada evento está en la
    [referencia de hooks](https://code.claude.com/docs/en/hooks).
 2. Test de caja negra en `test/claude-hooks.test.ts`: lanzar el script con un payload y comprobar su
-   salida. El modo rápido de `check.sh` los ejecuta en cuanto cambia algo en `.claude/hooks/`, y
+   salida. El modo rápido de `check.sh` los ejecuta en cuanto cambia algo en `.claude/hooks/` (con
+   `test/claude-agents.test.ts`, que comprueba que exista el hook del frontmatter de `repo-reviewer`), y
    ESLint lintea los scripts (bloque `.claude/hooks/**/*.mjs` de `eslint.config.js`).
 3. Registrarlo en `.claude/settings.json`. Si solo debe afectar a un subagente, en el `hooks` de
    su frontmatter: en `settings.json` actuaría sobre todas las sesiones.

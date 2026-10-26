@@ -3,6 +3,9 @@
 // (check.sh) solo si el contenido del repo ha cambiado desde la última vez que pasó, y antes avisa
 // (una vez) de ficheros basura sin trackear. Si solo ha cambiado documentación, no lo ejecuta; si
 // entre ella están las instrucciones (CLAUDE.md, .claude/rules/), solo comprueba su presupuesto.
+// Los subagentes (.claude/agents/) y los SKILL.md no cuentan como documentación: su frontmatter
+// declara hooks y herramientas, y check.sh los valida (claude plugin validate, si el CLI está en
+// el PATH; el test de los subagentes, siempre).
 // Bloquea como mucho MAX_BLOCKS veces por turno; después deja parar y avisa al usuario. Si el gate
 // vuelve a verde tras 2 o más fallos, pide una vez que se valore añadir la lección a Gotchas.
 //   CLAUDE_HOOKS_STATE_DIR          dónde guardar el estado (por defecto node_modules/.cache/claude-hooks)
@@ -149,10 +152,15 @@ const changedSinceVerified = () => {
 };
 const isInstructions = (file) =>
   file === 'CLAUDE.md' || (file.startsWith('.claude/rules/') && file.endsWith('.md'));
+// Un matcher roto en el frontmatter deja al revisor sin su hook de solo lectura, sin aviso. Los
+// mismos patrones que agents_touched y skills_touched de check.sh: cambiarlos a la vez.
+const isComponent = (file) =>
+  /^\.claude\/agents\/.+\.md$/.test(file) || /^\.claude\/skills\/[^/]+\/SKILL\.md$/.test(file);
+const isDoc = (file) => file.endsWith('.md') && !isComponent(file);
 let onlyInstructions = false;
 if (state.verified) {
   const changed = changedSinceVerified();
-  if (changed.length && changed.every((file) => file.endsWith('.md'))) {
+  if (changed.length && changed.every(isDoc)) {
     if (!changed.some(isInstructions)) {
       writeState({ ...state, blocks: 0, red: 0, verified: tree });
       process.exit(0);
@@ -173,7 +181,8 @@ const MODES = {
     override: process.env.CLAUDE_HOOKS_GATE_CMD,
     command: ['bash', ['.claude/skills/verify/scripts/check.sh']],
     failure:
-      `El gate rápido (check.sh: typecheck, eslint y vitest de lo cambiado) falla. Corrige la causa; ` +
+      `El gate rápido (check.sh: typecheck, eslint y vitest de lo cambiado, y la validación de ` +
+      `subagentes, SKILL.md e instrucciones) falla. Corrige la causa; ` +
       `está prohibido relajar o borrar tests, añadir .skip o suprimir lint/tipos para ponerlo en verde.`,
   },
   instructions: {

@@ -5,6 +5,7 @@ paths:
   - '.github/workflows/**'
   - 'eslint.config.js'
   - 'test/claude-hooks.test.ts'
+  - 'test/claude-agents.test.ts'
   - 'test/git-hooks.test.ts'
   - 'test/check-setup.test.ts'
   - 'test/check-instructions.test.ts'
