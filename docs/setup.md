@@ -75,7 +75,8 @@ ejecutar.
 
 **Por qué.** `.gitignore` deja fuera los `.env`, las claves y certificados (`*.pem`, `*.key`,
 `*.p12`, `*.pfx`) y `.claude/settings.local.json` (tus permisos aprobados en local). Si reutilizas
-esta base en otro repo, copia esas líneas.
+esta base en otro repo, copia esas líneas; el proceso completo está en
+[`docs/reutilizar.md`](./reutilizar.md).
 
 `.npmrc` no se ignora a propósito: con pnpm, el del proyecto es configuración legítima y
 versionable. El token de un registro privado va en tu `~/.npmrc` o en una variable

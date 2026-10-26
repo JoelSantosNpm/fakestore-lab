@@ -26,6 +26,7 @@ sobre él (ver "Subagentes").
 
 Lo que no se puede versionar y cada persona configura a mano (gitleaks, `core.hooksPath`, skills
 de terceros, ajustes de GitHub) está en [`docs/setup.md`](./setup.md), y `/check-setup` lo comprueba.
+Cómo llevar todo esto a otro proyecto: [`docs/reutilizar.md`](./reutilizar.md).
 
 ## Instrucciones: CLAUDE.md y reglas por ruta
 

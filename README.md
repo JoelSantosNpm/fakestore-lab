@@ -62,6 +62,7 @@ de solo lectura: su propio
 hook solo le deja ejecutar git de consulta.
 
 Qué hace cada uno, por qué existe y qué hacer cuando salta: [`docs/claude-code.md`](./docs/claude-code.md).
+Para llevar esta infraestructura a otro proyecto: [`docs/reutilizar.md`](./docs/reutilizar.md).
 
 ## Despliegue
 
