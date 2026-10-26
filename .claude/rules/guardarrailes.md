@@ -19,3 +19,7 @@ paths:
   pre-commit). Antes de crear o modificar uno, una skill, un subagente o una regla de
   `.claude/rules/`, lee `docs/claude-code.md`.
 - La configuración manual está en `docs/setup.md` y la comprueba `/check-setup`.
+- `check.sh` funciona con el bash 3.2 de macOS: nada exclusivo de bash 4 (`mapfile`, arrays
+  asociativos, `${var,,}`…), y un array que puede quedar vacío se expande como
+  `${a[@]+"${a[@]}"}`, porque con `set -u` un `"${a[@]}"` vacío falla antes de bash 4.4. Ejemplo:
+  `changed` en `.claude/skills/verify/scripts/check.sh`.
