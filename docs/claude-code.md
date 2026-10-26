@@ -429,7 +429,8 @@ reconocer el sembrado. `reviewer-readonly` le deniega leerlo.
 1. Markdown en `.claude/agents/<nombre>.md` con frontmatter (`name`, `description`, `tools`…). La
    referencia de campos está en la [documentación de subagentes](https://code.claude.com/docs/en/sub-agents).
 2. Referenciar las secciones de `CLAUDE.md` en vez de copiarlas: el subagente ya las carga, y una
-   copia se desincroniza.
+   copia se desincroniza. Las reglas de `.claude/rules/` con `paths` no tienen por qué estar
+   cargadas en el subagente: si las necesita, que las lea él, como hace `repo-reviewer`.
    Un hook que solo debe afectar al subagente se declara en su frontmatter (`hooks`), con el
    script en `.claude/hooks/` y su test como cualquier otro (ver "Añadir o cambiar un hook").
 3. Abrir una sesión nueva (los subagentes se cargan al arrancar) y comprobar que `@agent-<nombre>`
