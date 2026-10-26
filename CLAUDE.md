@@ -1,4 +1,4 @@
-# AGENTS.md — FakeStore Labs
+# CLAUDE.md — FakeStore Labs
 
 ## Contexto del proyecto
 
@@ -46,7 +46,7 @@ Reglas no negociables:
 - Una capa solo puede importar de capas inferiores, nunca de superiores ni de su misma capa entre slices distintos.
 - Cada slice expone su API pública solo vía `index.ts`; prohibido importar de rutas internas de otro slice.
 - Antes de crear un componente, hook, función o constante nuevos, comprobar si ya existe en `shared` o en la capa correspondiente — no duplicar.
-- Los eventos de analytics solo los emiten los emisores de la tabla de "Convenciones"; las entities nunca emiten.
+- Los eventos de analytics solo los emiten los emisores de la tabla de `.claude/rules/analytics.md`; las entities nunca emiten.
 - Si no está claro en qué capa encaja algo nuevo (p. ej. si DevTools/Analytics es `feature` o `widget`), preguntar antes de asumir en vez de decidir y seguir — evita refactors posteriores por una mala ubicación inicial.
 - Si un slice necesita de verdad otro slice de **su misma capa**, exponerlo con la notación `@x` de FSD
   (`entities/product/@x/cart.ts`) e importarlo como `@/entities/product/@x/cart`. Nunca con un import normal.
@@ -61,6 +61,9 @@ Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
 - `entities/`: schema Zod + store/API + UI de la entidad. Cruces `@x` existentes: `product/@x/cart`, `feature-flags/@x/analytics`.
 - `features/`: orquestan entidades y emiten casi todos los eventos de analytics.
 
+Segmentos de un slice: `model/` (schema, store, acciones), `lib/` (funciones puras), `api/` (queries),
+`ui/`, `@x/`. Los tests van junto al fichero que prueban (`*.test.ts(x)`).
+
 ## Tipos y validación
 
 - Todo tipo de dominio se infiere de un schema Zod con `z.infer<typeof XSchema>`. Nunca escribir una interface a mano que duplique un schema existente.
@@ -71,59 +74,26 @@ Qué hace cada capa (los slices concretos, con `ls src/<capa>`):
 Cómo se hacen aquí las cosas que se repiten (lo genérico de FSD, React o las librerías vive en sus
 skills y en Context7). Cada línea apunta a un ejemplo canónico: seguirlo en vez de inventar una variante.
 
-**Slices**
+**Reglas por ruta** — viven en `.claude/rules/` y Claude Code las carga al leer o editar un fichero
+que coincide con sus `paths`. Al planificar, lee las que vaya a tocar el cambio:
 
-- Segmentos: `model/` (schema, store, acciones), `lib/` (funciones puras), `api/` (queries), `ui/`, `@x/`.
-  Los tests van junto al fichero que prueban (`*.test.ts(x)`).
-
-**Datos remotos**
-
-- `fetchJson(path, Schema, signal)` (`shared/api/fetch-json.ts`) valida la respuesta con Zod. Cada
-  entidad expone sus queries como fábricas de `queryOptions`: `entities/product/api/products.ts`.
-
-**Estado y efectos**
-
-- Store persistido: `persist` con `name: 'fakestore-labs:<x>'`, `version`, `partialize` y
-  `merge: mergeValidated(PersistedSchema)` (`shared/lib/persist.ts`). Ejemplo: `entities/cart/model/store.ts`.
-- Una acción con efectos (store + analytics + toast) es una función plana en `features/<x>/model/`
-  que usa `getState()`, no un hook. Ejemplo: `features/add-to-cart/model/actions.ts`.
-- Toasts con `sileo` desde `features/*/model`; el `<Toaster>` está en `app/providers.tsx`.
-
-**Analytics** — `useAnalyticsStore.getState().track(type, payload)`.
-
-| Evento                | Emisor                 | Payload                           |
-| --------------------- | ---------------------- | --------------------------------- |
-| `page_view`           | `app/router.tsx`       | `{ path }`                        |
-| `product_clicked`     | `widgets/product-grid` | `{ productId, title }`            |
-| `add_to_cart`         | `features/add-to-cart` | `{ productId, title, price }`     |
-| `experiment_exposure` | `features/add-to-cart` | `{ experiment, variant, source }` |
-| `remove_from_cart`    | `features/edit-cart`   | `{ productId, title, quantity }`  |
-| `checkout_started`    | `features/checkout`    | `{ flow, itemCount, total }`      |
-| `checkout_completed`  | `features/checkout`    | `{ flow, itemCount, total }`      |
-| `flag_changed`        | `features/toggle-flag` | `{ flag, value }` ¹               |
-
-¹ `value`: `boolean` al cambiar un flag; nombre de la variante (`string`) al forzar o reasignar `cta_button_color`.
-
-**Tests**
-
-- `renderWithProviders(ui, { route, path })` (`shared/lib/testing/render.tsx`): router en memoria y
-  QueryClient sin reintentos; la URL actual se lee en `getByTestId('location')`.
-- MSW con `onUnhandledRequest: 'error'`: cada test registra sus handlers con `server.use(...)`.
-  Fixtures con `makeProduct(overrides)` (`shared/lib/testing/products.ts`).
-- Stores en `beforeEach`: `localStorage.clear()` y `useXStore.setState(useXStore.getInitialState(), true)`.
-  Sileo se mockea con `vi.mock('sileo', ...)`. Ejemplo: `widgets/cart-sheet/ui/CartSheet.test.tsx`.
-- E2E: `mockCatalog(page)` (`e2e/catalog-mock.ts`) y `expectNoA11yViolations(page)` (`e2e/a11y.ts`).
-  Los helpers compartidos entre specs viven en ficheros propios de `e2e/`, nunca dentro de un `*.spec.ts`.
+- `.claude/rules/datos-y-estado.md` — queries, stores persistidos, acciones con efectos y toasts (`api/`, `model/`).
+- `.claude/rules/analytics.md` — `track()` y la tabla de eventos con su emisor y payload.
+- `.claude/rules/testing.md` — cómo se escriben los tests: render, MSW, stores, mocks y helpers de E2E.
+- `.claude/rules/guardarrailes.md` — hooks, skills, subagentes, hooks de git, workflows y ESLint.
+  Se lee antes de crear un hook, una skill, un subagente o una regla.
 
 **Mantenimiento (obligatorio al implementar)**
 
-- Al introducir un patrón que otro código deberá repetir, o al cambiar uno de los de aquí, se
-  actualiza esta sección en el mismo commit. Lo mismo con un evento de analytics nuevo o modificado,
-  y con `docs/SPEC.md` y `README.md` si el cambio les afecta.
-- Si has tenido que leer código para averiguar cómo se hace algo que no estaba aquí, añádelo.
+- Al introducir un patrón que otro código deberá repetir, o al cambiar uno, se actualiza en el mismo
+  commit la regla de `.claude/rules/` cuyos `paths` lo cubren (o este fichero, si es transversal). Lo
+  mismo con un evento de analytics nuevo o modificado, y con `docs/SPEC.md` y `README.md` si el cambio les afecta.
+- Si has tenido que leer código para averiguar cómo se hace algo que no estaba aquí ni en `.claude/rules/`, añádelo.
 - Una línea por convención con su fichero de ejemplo; nunca código copiado. Lo que deja de usarse se borra.
-- Este fichero se carga en cada sesión y **no pasa de 200 líneas** (`check.sh` falla si se pasa). Lo que
-  solo importa en un caso concreto va a `docs/`, con un enlace aquí que diga cuándo leerlo.
+- Presupuesto, que comprueba `check.sh`: lo que se carga siempre (este fichero y las reglas sin `paths`)
+  no pasa de 200 líneas, cada regla con `paths` no pasa de 60, cada glob coincide con algún fichero y
+  cada regla está en "Reglas por ruta". Lo que solo importa en un caso concreto va a `docs/`, con un
+  enlace aquí que diga cuándo leerlo.
 
 ## Gotchas
 
@@ -135,6 +105,9 @@ tarea en la que apareció una; una línea con la causa y dónde se ve, no un res
   `tr -d '\r' < f | pnpm exec prettier --stdin-filepath f --check`.
 - `pnpm lint:react` imprime avisos y sale con 0: cuenta el exit code, no que haya avisos.
 - axe a media animación mide contrastes falsos: `expectNoA11yViolations` espera a que acaben (`e2e/a11y.ts`).
+- Al escribir `\uFEFF` con las herramientas de edición, quedó en el fichero el carácter invisible en vez
+  de la secuencia de escape. ESLint lo detecta (`no-irregular-whitespace`), y el script
+  (`.claude/skills/verify/scripts/check-instructions.mjs`) lo resuelve con `charCodeAt(0) === 0xfeff`.
 
 ## Alcance de testing (obligatorio para toda feature nueva)
 
@@ -176,15 +149,16 @@ Loop estándar por feature: planificar → implementar → `/verify` → `repo-r
   Si "Preguntas para el usuario" no está vacía o hay un "alinear uno de los dos", parar y preguntar antes
   de corregir: esas decisiones no se toman solas. Si no, corregir todo "Bloqueantes" y "A corregir", pasar
   `/verify` y relanzarlo hasta OK. Si tras dos rondas sigue en CAMBIOS, o discrepas de un hallazgo, parar y consultar.
+  Cuando el usuario aprueba los cambios de instrucciones (CLAUDE.md, `.claude/rules/`) que lista en
+  "Preguntas", al relanzarlo se le pasan literalmente como "Cambios de instrucciones aprobados": no
+  detienen el flujo; uno nuevo o distinto vuelve a "Preguntas" y lo detiene.
 - `/code-review` siempre, aunque el cambio parezca trivial, con nivel según el riesgo: `low` si solo toca
   docs, tests o config sin lógica; `high` si toca `entities/`, checkout, flags/experimentos/analytics,
   hooks o el enforcement de ESLint; `medium` el resto. Con `pnpm-lock.yaml` en el diff, pasar como
-  objetivo las rutas con código. Incluye comprobar que una convención nueva o cambiada esté en "Convenciones".
+  objetivo las rutas con código. Incluye comprobar que una convención nueva o cambiada esté en su regla
+  de `.claude/rules/` (o en "Convenciones").
 - `/verify full` al cerrar, antes del commit o PR, y cuando `check.sh` lo pida; se repite tras corregir un fallo. Nada se da por terminado sin su informe.
 - Al cerrar, listar al usuario lo "No verificable leyendo código" para que lo pruebe a mano, y anotar en "Gotchas" la trampa o decisión que costó resolver.
-- Hooks de Claude Code (`bash-guard`, `post-edit`, `stop-gate`) en `.claude/settings.json` y de git en
-  `.githooks/` (gitleaks en pre-commit). Antes de crear o modificar uno, una skill o un subagente, lee
-  `docs/claude-code.md`; la configuración manual está en `docs/setup.md` y la comprueba `/check-setup`.
 
 ## Convenciones de commit/PR
 

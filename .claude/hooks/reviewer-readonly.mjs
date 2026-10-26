@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// PreToolUse (Bash) del subagente repo-reviewer: aprueba sin diálogo los git de consulta y
-// deniega todo lo demás, para que el "solo lectura" del revisor no dependa de su prompt.
+// PreToolUse del subagente repo-reviewer, para que su "solo lectura" no dependa de su prompt:
+//   Bash: aprueba sin diálogo los git de consulta y deniega todo lo demás.
+//   Read, Grep y Glob: deniega lo que lea el catálogo de casos sembrados (~/.claude-seeded-cases,
+//   o CLAUDE_SEEDED_CASES_DIR en los tests); en lo demás no decide y sigue el flujo de permisos.
 // Entrada: JSON del hook por stdin. Salida: permissionDecision allow | deny.
 // bash-guard sigue corriendo como hook del proyecto; si deniega, gana su deny.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
 
 const READ_ONLY = new Set([
   'diff',
@@ -58,6 +62,71 @@ const SYMBOLIC_REF_FLAGS = new Set(['-q', '--quiet', '--short', '--no-recurse'])
 
 const input = JSON.parse(readFileSync(0, 'utf8') || '{}');
 const command = (input.tool_input?.command ?? '').trim();
+const respond = (decision, reason) =>
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: decision,
+        permissionDecisionReason: reason,
+      },
+    }),
+  );
+
+// Read, Grep y Glob: nada dentro del catálogo de casos sembrados (docs/claude-code.md), que tiene
+// que llegarle sin que lo haya visto. Las rutas se resuelven como la herramienta (relativas al
+// repo, con ~ y enlaces seguidos). Una búsqueda (Grep, Glob) tampoco puede partir de una carpeta
+// que contenga el catálogo. El resto de rutas de fuera del repo (un plan en ~/.claude/plans/) sí.
+const SEEDED = process.env.CLAUDE_SEEDED_CASES_DIR || path.join(homedir(), '.claude-seeded-cases');
+const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const real = (target) => (existsSync(target) ? realpathSync.native(target) : target);
+const resolve = (target, from = root) =>
+  real(path.resolve(from, target.replace(/^~(?=$|[\\/])/, homedir())));
+const within = (child, parent) => {
+  const relative = path.relative(parent, child);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+};
+const seeded = real(path.resolve(SEEDED));
+const inCatalog = (target) => within(target, seeded);
+const searchesCatalog = (target) => within(target, seeded) || within(seeded, target);
+
+function expandBraces(pattern) {
+  const group = /\{([^{}]*)\}/.exec(pattern);
+  if (!group) return [pattern];
+  const before = pattern.slice(0, group.index);
+  const after = pattern.slice(group.index + group[0].length);
+  return group[1].split(',').flatMap((option) => expandBraces(before + option + after));
+}
+// Glob: cada alternativa de llaves se busca desde su parte fija (hasta el directorio del primer
+// comodín). Un `..` después de un comodín sube a una carpeta que no se puede saber de antemano.
+function globProblem({ pattern = '', path: from }) {
+  const start = from ? resolve(from) : root;
+  if (searchesCatalog(start)) return 'busca en una carpeta que contiene el catálogo';
+  for (const option of expandBraces(pattern)) {
+    const prefix = option.split(/[*?[]/)[0];
+    const cut = Math.max(prefix.lastIndexOf('/'), prefix.lastIndexOf('\\'));
+    const base = prefix === option ? option : prefix.slice(0, cut + 1);
+    if (/(^|[\\/])\.\.([\\/]|$)/.test(option.slice(base.length))) return 'un `..` tras un comodín';
+    if (searchesCatalog(resolve(base || '.', start))) return `${option} llega al catálogo`;
+  }
+  return null;
+}
+const FILE_TOOLS = {
+  Read: ({ file_path: file }) => (file && inCatalog(resolve(file)) ? `${file} está en él` : null),
+  Grep: ({ path: from }) =>
+    searchesCatalog(from ? resolve(from) : root) ? 'busca en una carpeta que lo contiene' : null,
+  Glob: globProblem,
+};
+if (FILE_TOOLS[input.tool_name]) {
+  const problem = FILE_TOOLS[input.tool_name](input.tool_input ?? {});
+  if (problem) {
+    respond(
+      'deny',
+      `[reviewer-readonly] El revisor no puede leer el catálogo de casos sembrados: ${problem}.`,
+    );
+  }
+  process.exit(0);
+}
 
 function judge() {
   if (!SAFE.test(command.replace(REFLOG, ''))) {
@@ -94,14 +163,9 @@ function judge() {
 }
 
 const problem = judge();
-process.stdout.write(
-  JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: problem ? 'deny' : 'allow',
-      permissionDecisionReason: problem
-        ? `[reviewer-readonly] El revisor es de solo lectura: ${problem}.`
-        : '[reviewer-readonly] git de consulta',
-    },
-  }),
+respond(
+  problem ? 'deny' : 'allow',
+  problem
+    ? `[reviewer-readonly] El revisor es de solo lectura: ${problem}.`
+    : '[reviewer-readonly] git de consulta',
 );

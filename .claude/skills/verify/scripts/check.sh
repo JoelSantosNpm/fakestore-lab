@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gates de calidad de FakeStore Labs.
 #   check.sh        modo rápido: typecheck + eslint y vitest sobre lo que cambia respecto a main
-#   check.sh full   los cinco gates de AGENTS.md (incluye e2e, que construye el build de producción)
+#   check.sh full   los cinco gates de CLAUDE.md (incluye e2e, que construye el build de producción)
 # Ejecuta todos los pasos aunque alguno falle, para dar el cuadro completo, y sale con 1 si falla alguno.
 set -uo pipefail
 
@@ -51,6 +51,8 @@ case "$mode" in
       # Los tests de los hooks los lanzan como proceso, sin importarlos: vitest related no los ve.
       [[ "$file" =~ ^\.claude/hooks/ ]] && testable+=("test/claude-hooks.test.ts")
       [[ "$file" =~ ^\.githooks/ ]] && testable+=("test/git-hooks.test.ts")
+      [[ "$file" =~ ^\.claude/skills/verify/scripts/check-instructions\.mjs$ ]] &&
+        testable+=("test/check-instructions.test.ts")
       # check-setup lee además las secciones de setup.md, el .gitignore y la versión de ci.yml.
       [[ "$file" =~ ^(\.claude/skills/check-setup/|docs/setup\.md$|\.gitignore$|\.github/workflows/ci\.yml$) ]] &&
         testable+=("test/check-setup.test.ts")
@@ -119,13 +121,10 @@ removed_expects="$(
 )"
 echo "expect() en tests: +$added_expects / -$removed_expects (si se quitan más de los que se añaden, revisar por qué)"
 
-# AGENTS.md se carga entero en cada sesión: por encima de este límite el detalle va a docs/.
-agents_max=200
-agents_lines="$(wc -l < AGENTS.md)"
-if ((agents_lines > agents_max)); then
-  echo "FALLA — AGENTS.md tiene $agents_lines líneas (máximo $agents_max): mueve a docs/ lo que solo importa en un caso concreto."
-  failed+=("AGENTS.md")
-fi
+# Presupuesto de CLAUDE.md y .claude/rules/ (lo que Claude carga siempre o por ruta).
+echo
+echo "━━━ Instrucciones (CLAUDE.md y .claude/rules/)"
+node .claude/skills/verify/scripts/check-instructions.mjs || failed+=("instrucciones")
 
 echo
 if ((${#failed[@]})); then

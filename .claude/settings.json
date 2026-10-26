@@ -28,6 +28,7 @@
       "Edit(/test/claude-hooks.test.ts)",
       "Edit(/test/git-hooks.test.ts)",
       "Edit(/test/check-setup.test.ts)",
+      "Edit(/test/check-instructions.test.ts)",
       "Edit(/.claude/skills/check-setup/**)",
       "Edit(/.githooks/**)",
       "Edit(/.claude/settings.json)",

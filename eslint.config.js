@@ -83,6 +83,7 @@ export default defineConfig([
     // Las de terceros son symlinks a .agents; las propias con script se lintan.
     '.claude/skills/*',
     '!.claude/skills/check-setup',
+    '!.claude/skills/verify',
   ]),
   {
     // Hooks de Claude Code y scripts de skills propias: scripts Node sueltos, sin TypeScript.
