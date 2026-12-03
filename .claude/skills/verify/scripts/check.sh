@@ -5,7 +5,13 @@
 # Los dos modos validan además los subagentes y SKILL.md cambiados, y el presupuesto de las
 # instrucciones.
 # Ejecuta todos los pasos aunque alguno falle, para dar el cuadro completo, y sale con 1 si falla alguno.
+# Compatible con el bash 3.2 de macOS: sin mapfile, y un array que puede estar vacío se expande
+# como ${a[@]+"${a[@]}"}, porque con set -u "${a[@]}" vacío es "unbound variable" antes de bash 4.4.
 set -uo pipefail
+
+# Rutas con caracteres no ASCII tal cual: por defecto (core.quotePath) git las entrecomilla y
+# escapa, y no coinciden con las expresiones de abajo, así que el fichero se saltaba el lint.
+git() { command git -c core.quotePath=false "$@"; }
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
 mode="${1:-fast}"
@@ -26,24 +32,29 @@ step() {
 
 # Ficheros cambiados respecto al punto en que la rama sale de main, incluido lo no commiteado.
 base="$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main)"
-mapfile -t changed < <(
+changed=()
+while IFS= read -r file; do
+  changed+=("$file")
+done < <(
   { git diff --name-only --diff-filter=d "$base"; git ls-files --others --exclude-standard; } | sort -u
 )
 
 echo "Modo: $mode · base: $(git log --oneline -1 "$base")"
 echo "Ficheros cambiados (${#changed[@]}):"
-printf '  %s\n' "${changed[@]}"
+printf '  %s\n' ${changed[@]+"${changed[@]}"}
 
 # Subagentes y skills propias: su frontmatter declara hooks y herramientas. stop-gate.mjs
 # (isComponent) usa los mismos patrones para no tomarlos por documentación: cambiarlos a la vez.
 agents_touched=false
 skills_touched=false
-for file in "${changed[@]}"; do
+for file in ${changed[@]+"${changed[@]}"}; do
   [[ "$file" =~ ^\.claude/agents/.+\.md$ ]] && agents_touched=true
   [[ "$file" =~ ^\.claude/skills/[^/]+/SKILL\.md$ ]] && skills_touched=true
 done
 # Un frontmatter YAML mal formado hace que el subagente o la skill se omita sin aviso. Sin
 # --strict en skills: los symlinks de las skills de terceros dan un aviso que lo haría fallar.
+# claude plugin validate reconoce los componentes por el nombre de la carpeta (agents/, skills/):
+# cualquier otra la trata como plugin y falla por falta de manifest (.claude-plugin/plugin.json).
 validate_components() {
   $agents_touched || $skills_touched || return 0
   if ! command -v claude >/dev/null; then
@@ -70,7 +81,7 @@ case "$mode" in
     testable=()
     e2e_touched=false
     config_touched=()
-    for file in "${changed[@]}"; do
+    for file in ${changed[@]+"${changed[@]}"}; do
       [[ "$file" =~ \.(ts|tsx|js|mjs|cjs)$ ]] && lintable+=("$file")
       [[ "$file" =~ ^(src|test)/.*\.(ts|tsx)$ ]] && testable+=("$file")
       # Los tests de los hooks los lanzan como proceso, sin importarlos: vitest related no los ve.
